@@ -177,8 +177,10 @@ export async function saveBookingToGoogleSheet(
   const rowsToSave: { rowNumber: number | null; values: any[] }[] = [];
 
   const isStandby = isStandbyBooking(booking);
+  const distinctSheetDates = new Set(booking.rides.map((r) => r.date).filter(Boolean));
+  const isSingleDayStandby = isStandby && distinctSheetDates.size <= 1;
 
-  if (isStandby) {
+  if (isSingleDayStandby) {
     const firstRide = booking.rides[0] || {
       date: booking.booked_date,
       time: "10:00",
@@ -271,7 +273,9 @@ export async function saveBookingToGoogleSheet(
   } else {
     booking.rides.forEach((ride, idx) => {
       let legId = booking.booking_ref;
-      if (booking.rides.length === 2 && idx === 1) {
+      if (isStandby && booking.rides.length > 1) {
+        legId = `${booking.booking_ref}-D${idx + 1}`;
+      } else if (booking.rides.length === 2 && idx === 1) {
         legId = `${booking.booking_ref}-RET`;
       } else if (booking.rides.length > 2) {
         legId = idx === 0 ? booking.booking_ref : `${booking.booking_ref}-${idx + 1}`;
@@ -463,6 +467,8 @@ export async function saveBookingToGoogleCalendar(
 
   const notesCombined = `${booking.vehicle.class || ""} ${booking.service_type || ""} ${booking.client_notes || ""}`.toLowerCase();
   const isStandby = isStandbyBooking(booking);
+  const distinctCalDates = new Set(booking.rides.map((r) => r.date).filter(Boolean));
+  const isSingleDayStandby = isStandby && distinctCalDates.size <= 1;
   const isWedding = /wedding/i.test(notesCombined);
   const paxNum = booking.party.passengers || 1;
   const vClass = (booking.vehicle.class || "").toLowerCase();
@@ -483,8 +489,8 @@ export async function saveBookingToGoogleCalendar(
     vTag = `E-Class (${paxNum} pax)`;
   }
 
-  // 1. STANDBY SERVICE: Create a SINGLE continuous block event for the entire duration
-  if (isStandby) {
+  // 1. SINGLE-DAY STANDBY SERVICE: Create a SINGLE continuous block event for the entire duration
+  if (isSingleDayStandby) {
     const hours = booking.standby_hours || (function () {
       const hMatch = `${booking.service_type || ""} ${booking.client_notes || ""}`.match(/(\d+)\s*(?:hours|hour|h|hr)\b/i);
       return hMatch ? parseInt(hMatch[1], 10) : 10;
@@ -638,11 +644,23 @@ export async function saveBookingToGoogleCalendar(
     };
   }
 
-  // 2. STANDARD POINT-TO-POINT / ROUND-TRIP TRANSFERS (Individual events per ride)
+  // 2. STANDARD POINT-TO-POINT / ROUND-TRIP / MULTI-DAY STANDBY (Individual events per ride/day)
+  const standbyHoursPerDay = booking.standby_hours || (function () {
+    const hMatch = `${booking.service_type || ""} ${booking.client_notes || ""}`.match(/(\d+)\s*(?:hours|hour|h|hr)\b/i);
+    return hMatch ? parseInt(hMatch[1], 10) : 10;
+  })();
+
   for (let idx = 0; idx < booking.rides.length; idx++) {
     const ride = booking.rides[idx];
-    const isReturn = ride.role === "return";
-    const legSuffix = booking.rides.length === 2 && idx === 1 ? "-RET" : booking.rides.length > 2 ? `-${idx + 1}` : "";
+    const isRideStandby = isStandby || ride.role === "standby";
+    const isReturn = !isRideStandby && ride.role === "return";
+    const legSuffix = isRideStandby && booking.rides.length > 1
+      ? `-D${idx + 1}`
+      : booking.rides.length === 2 && idx === 1
+      ? "-RET"
+      : booking.rides.length > 2
+      ? `-${idx + 1}`
+      : "";
     const fullRef = `${booking.booking_ref}${legSuffix}`;
 
     const pStop = ride.stops.find((s) => s.kind === "pickup");
@@ -654,7 +672,11 @@ export async function saveBookingToGoogleCalendar(
     const timeTbdTag = isTimeTbd ? " (Time TBD)" : "";
 
     let summary = "";
-    if (isReturn) {
+    if (isRideStandby) {
+      const hTag = `${standbyHoursPerDay}h Standby${booking.rides.length > 1 ? ` (Day ${idx + 1})` : ""}`;
+      const svcTag = isWedding ? `Wedding ${hTag}` : hTag;
+      summary = `${icon} ${vTag} ${svcTag}${timeTbdTag}: ${pName} ➔ ${dName} | ${booking.client.name || "Client"} [${fullRef}]`;
+    } else if (isReturn) {
       summary = `🔄 ${vTag} Return${timeTbdTag}: ${pName} ➔ ${dName} | ${booking.client.name || "Client"} [${fullRef}]`;
     } else {
       const svcTag = isWedding ? "Wedding Transfer" : "Transfer";
@@ -669,7 +691,7 @@ export async function saveBookingToGoogleCalendar(
     const startIso = `${ride.date}T${startTimeStr}:00`;
 
     let durationMins = ride.est_minutes || 90;
-    if (booking.rides.length === 1 && booking.standby_hours && booking.standby_hours > 0) {
+    if ((isRideStandby || booking.rides.length === 1) && booking.standby_hours && booking.standby_hours > 0) {
       durationMins = booking.standby_hours * 60;
     } else if (durationMins < 30) {
       durationMins = 30;
@@ -706,6 +728,12 @@ export async function saveBookingToGoogleCalendar(
       `<b>🚘 Fleet:</b> ${booking.vehicle.class || "Mercedes-Benz V-Class"}`,
       `<b>👥 Party:</b> ${partyDesc} | <b>🧳 Luggage:</b> ${booking.party.luggage || 0}`,
     ];
+
+    if (isRideStandby) {
+      descLines.push(
+        `<b>⏱ Service:</b> ${standbyHoursPerDay}-Hour Standby Service (${startTimeStr} — ${endIso.split("T")[1]?.substring(0, 5) || ""})`
+      );
+    }
 
     if (ride.flight?.number) {
       const fKind = ride.flight.kind === "arrival" ? "🛬 Flight arr" : ride.flight.kind === "departure" ? "🛫 Flight dep" : "✈️ Flight";

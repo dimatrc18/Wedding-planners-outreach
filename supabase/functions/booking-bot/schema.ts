@@ -26,7 +26,7 @@ export interface ChildInfo {
 
 export interface Ride {
   ride_no: number;
-  role: "outbound" | "return" | "transfer";
+  role: "outbound" | "return" | "transfer" | "standby";
   date: string;                 // YYYY-MM-DD
   end_date?: string;            // YYYY-MM-DD (if crosses midnight)
   time: string | null;          // First pickup time (HH:MM)

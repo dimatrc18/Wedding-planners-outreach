@@ -1,6 +1,6 @@
 // Comprehensive Deno test suite for Dorogo Booking Copilot
 import { assertEquals, assertNotEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { normalizeDate, normalizeTime, parseGoogleMapsUrl, mapChildSeat, applyBusinessRules, calculateStandbyHours } from "./rules.ts";
+import { normalizeDate, normalizeTime, parseGoogleMapsUrl, mapChildSeat, applyBusinessRules, calculateStandbyHours, isStandbyBooking } from "./rules.ts";
 import { extractBookingWithGemini } from "./extract.ts";
 import { getGoogleAccessToken, toCalendarEventId, formatCalendarDescription } from "./google.ts";
 import { buildCompactCopyText, buildEditableBookingText, buildFullCardPlainText, renderEditCopyCard, renderBookingCard } from "./card.ts";
@@ -774,4 +774,97 @@ Deno.test("formatCalendarDescription eliminates whitespace bloat and empty line 
   assert(formatted.includes("<b>📝 NOTES:</b>"), "Must contain NOTES header");
 
   console.log("✅ Calendar description formatting test passed cleanly!");
+});
+
+// 16. UNIT TEST: Multi-day F1 Monza standby (Karen Guiboux) classification, multi-pickup rendering, and luggage note guard
+Deno.test("Multi-day standby (Karen Guiboux) classifies as Standby (not Round-Trip), renders multiple pickups, and skips spurious luggage note", () => {
+  const karenText = `🔔 NEW BOOKING REQUEST
+
+👤 CLIENT DETAILS
+• Name: Karen Guiboux
+• Email: karenguiboux@yahoo.com
+• Phone: Pending (to be confirmed)
+
+🚗 BOOKING DETAILS
+• Service: 10-Hour Standby (F1 Monza Grand Prix)
+• Vehicle: Mercedes-Benz V-Class
+• Passengers: 4 (potential +2 guests, up to 6–7 pax max pending client confirmation)
+• Luggage: Standard
+• Total Fare: €2,310 (25% Deposit: €577.50)
+• Balance Due: €1,732.50 (€866.25 after Day 1, €866.25 after Day 2)
+
+📅 DAY 1 (Saturday, 4 Sept 2027)
+• Time: 09:00 — 19:00 (10h Standby)
+• Pickup 1: Cross Manzoni, Milan
+• Pickup 2: Hilton Milan (Via Luigi Galvani 12, near Milan Centrale)
+• Dropoff: Autodromo Nazionale Monza (F1 Circuit) ➔ Standby & return to Milan
+
+📅 DAY 2 (Sunday, 5 Sept 2027)
+• Time: 08:30 — 18:30 (10h Standby)
+• Pickup 1: Cross Manzoni, Milan
+• Pickup 2: Hilton Milan (Via Luigi Galvani 12, near Milan Centrale)
+• Dropoff: Autodromo Nazionale Monza (F1 Circuit) ➔ Standby & return to Milan
+
+📝 NOTES:
+1) Client noted they may add 2 more people (up to 6–7 Pax max in V-Class) at no extra charge, but client must notify us in advance to confirm final headcount.`;
+
+  const raw: any = {
+    booking_ref: "DRG-6SV5BR",
+    service_type: "10-Hour Standby (F1 Monza Grand Prix)",
+    standby_hours: 20, // Simulate Gemini summing 10h/day * 2 days = 20h
+    client_name: "Karen Guiboux",
+    client_email: "karenguiboux@yahoo.com",
+    vehicle_class: "Mercedes-Benz V-Class",
+    passengers: 4,
+    price_total: 2310,
+    paid_deposit: 577.5,
+    rides: [
+      {
+        ride_no: 1,
+        role: "outbound",
+        raw_date: "4 Sept 2027",
+        stops: [
+          { seq: 1, kind: "pickup", time: "09:00", place: "Cross Manzoni, Milan", evidence: "Pickup 1: Cross Manzoni, Milan" },
+          { seq: 2, kind: "pickup", place: "Hilton Milan", address: "Via Luigi Galvani 12", evidence: "Pickup 2: Hilton Milan" },
+          { seq: 3, kind: "dropoff", time: "19:00", place: "Autodromo Nazionale Monza (F1 Circuit)", instructions: "Standby & return to Milan", evidence: "Autodromo Nazionale Monza" },
+        ],
+      },
+      {
+        ride_no: 2,
+        role: "return",
+        raw_date: "5 Sept 2027",
+        stops: [
+          { seq: 1, kind: "pickup", time: "08:30", place: "Cross Manzoni, Milan", evidence: "Pickup 1: Cross Manzoni, Milan" },
+          { seq: 2, kind: "pickup", place: "Hilton Milan", address: "Via Luigi Galvani 12", evidence: "Pickup 2: Hilton Milan" },
+          { seq: 3, kind: "dropoff", time: "18:30", place: "Autodromo Nazionale Monza (F1 Circuit)", instructions: "Standby & return to Milan", evidence: "Autodromo Nazionale Monza" },
+        ],
+      },
+    ],
+  };
+
+  const booking = applyBusinessRules(raw, karenText, new Date("2026-11-30T10:30:00Z"));
+
+  assertEquals(isStandbyBooking(booking), true, "Must classify as Standby");
+  assertEquals(booking.standby_hours, 10, "Standby hours per day must be 10 (not 20)");
+  assertEquals(booking.rides[0].role, "standby", "Day 1 ride role must be standby");
+  assertEquals(booking.rides[1].role, "standby", "Day 2 ride role must be standby");
+  assertEquals(booking.rides[0].balance_due, 866.25, "Day 1 balance due must be 866.25");
+  assertEquals(booking.rides[1].balance_due, 866.25, "Day 2 balance due must be 866.25");
+  assert(!booking.client_notes.includes("Travelling with luggage"), "Must NOT add spurious Travelling with luggage note from '• Luggage: Standard'");
+
+  const card = renderBookingCard(booking, "draft-karen");
+  assert(card.text.includes("10-Hour Standby Service (2 Days)"), "Card service must show 10-Hour Standby Service (2 Days)");
+  assert(!card.text.includes("Round-Trip Transfer"), "Card must NOT show Round-Trip Transfer");
+  assert(card.text.includes("⏱ DAY 1 (10h Standby)"), "Card must show DAY 1 standby header");
+  assert(card.text.includes("⏱ DAY 2 (10h Standby)"), "Card must show DAY 2 standby header");
+  assert(!card.text.includes("OUTBOUND") && !card.text.includes("RETURN"), "Card must NOT show OUTBOUND/RETURN headers for multi-day standby");
+  assert(card.text.includes("Cross Manzoni, Milan"), "Card must show Pickup 1");
+  assert(card.text.includes("Pick-up 2: <b>Hilton Milan</b>"), "Card must show Pickup 2");
+  assert(card.text.includes("€866.25 + €866.25 per day"), "Card must show per-day balance split");
+
+  const plain = buildFullCardPlainText(booking);
+  assert(plain.includes("Pick-up 2: Hilton Milan"), "Plain card must also show Pickup 2");
+  assert(plain.includes("⏱ DAY 1 (10h Standby)"), "Plain card must show DAY 1 standby header");
+
+  console.log("✅ Multi-day standby (Karen Guiboux) test passed cleanly!");
 });

@@ -56,6 +56,10 @@ function topDateLine(booking: BookingData): string | null {
 
 function rideHeader(booking: BookingData, r: Ride, idx: number): string | null {
   if (!isMultiDay(booking)) return null;
+  if (isStandbyBooking(booking)) {
+    const hoursTag = booking.standby_hours ? ` (${booking.standby_hours}h Standby)` : " (Standby)";
+    return `⏱ DAY ${idx + 1}${hoursTag} — ${formatShortDate(r.date)}`;
+  }
   const label = r.role === "return" ? "🔄 RETURN" : r.role === "outbound" ? "➡️ OUTBOUND" : `🚘 TRANSFER ${idx + 1}`;
   return `${label} — ${formatShortDate(r.date)}`;
 }
@@ -65,7 +69,8 @@ function fareLine(booking: BookingData): string {
   const dep = booking.finance.paid_deposit || 0;
   const due = booking.finance.balance_due ?? (p - dep);
   const legs = booking.rides.filter((r) => r.balance_due !== null && r.balance_due !== undefined);
-  const split = legs.length === 2 ? ` (€${legs[0].balance_due} + €${legs[1].balance_due} per leg)` : "";
+  const unit = isStandbyBooking(booking) ? "per day" : "per leg";
+  const split = legs.length >= 2 ? ` (${legs.map((l) => `€${l.balance_due}`).join(" + ")} ${unit})` : "";
   if (dep > 0) {
     return `💶 Fare: €${p} | Paid: €${dep} ✅ | Due: €${due}${split} 💵`;
   }
@@ -76,7 +81,8 @@ function serviceLine(booking: BookingData): string {
   let serviceDisplay = booking.service_type || "Chauffeur Service";
   if (isStandbyBooking(booking)) {
     const hours = booking.standby_hours || ((booking.service_type || "").match(/(\d+)\s*(?:h|hours?)\b/i)?.[1]);
-    serviceDisplay = `${hours ? `${hours}-Hour ` : ""}Standby Service`;
+    const distinctDays = new Set(booking.rides.map((r) => r.date).filter(Boolean)).size;
+    serviceDisplay = `${hours ? `${hours}-Hour ` : ""}Standby Service${distinctDays > 1 ? ` (${distinctDays} Days)` : ""}`;
   }
   return `⏱ Service: ${serviceDisplay}`;
 }
@@ -154,13 +160,19 @@ export function renderBookingCard(
       const dropoffs = r.stops.filter((s) => s.kind === "dropoff");
 
       if (pickups.length > 0) {
-        const p = pickups[0];
-        const pTime = p.time ? `${p.time} — ` : r.time ? `${r.time} — ` : "⏰ <i>Time TBD</i> — ";
-        const pMap = p.maps_url ? ` <a href="${p.maps_url}">[Maps]</a>` : "";
-        lines.push(`• <b>${pTime}${esc(p.place)}</b>${pMap}`);
-        if (p.instructions) {
-          lines.push(`    <i>ℹ️ ${esc(p.instructions)}</i>`);
-        }
+        pickups.forEach((p, pIdx) => {
+          const pMap = p.maps_url ? ` <a href="${p.maps_url}">[Maps]</a>` : "";
+          if (pIdx === 0) {
+            const pTime = p.time ? `${p.time} — ` : r.time ? `${r.time} — ` : "⏰ <i>Time TBD</i> — ";
+            lines.push(`• <b>${pTime}${esc(p.place)}</b>${pMap}`);
+          } else {
+            const pTime = p.time ? ` (${p.time})` : "";
+            lines.push(`  ↳ Pick-up ${pIdx + 1}${pTime}: <b>${esc(p.place)}</b>${pMap}`);
+          }
+          if (p.instructions) {
+            lines.push(`    <i>ℹ️ ${esc(p.instructions)}</i>`);
+          }
+        });
       } else {
         lines.push(`• <b>Transfer ${idx + 1}</b>`);
       }
@@ -311,13 +323,19 @@ export function buildFullCardPlainText(booking: BookingData): string {
       const dropoffs = r.stops.filter((s) => s.kind === "dropoff");
 
       if (pickups.length > 0) {
-        const p = pickups[0];
-        const pTime = p.time ? `${p.time} — ` : r.time ? `${r.time} — ` : "⏰ Time TBD — ";
-        const pMap = p.maps_url ? ` (${p.maps_url})` : "";
-        lines.push(`• ${pTime}${p.place}${pMap}`);
-        if (p.instructions) {
-          lines.push(`    ℹ️ ${p.instructions}`);
-        }
+        pickups.forEach((p, pIdx) => {
+          const pMap = p.maps_url ? ` (${p.maps_url})` : "";
+          if (pIdx === 0) {
+            const pTime = p.time ? `${p.time} — ` : r.time ? `${r.time} — ` : "⏰ Time TBD — ";
+            lines.push(`• ${pTime}${p.place}${pMap}`);
+          } else {
+            const pTime = p.time ? ` (${p.time})` : "";
+            lines.push(`  ↳ Pick-up ${pIdx + 1}${pTime}: ${p.place}${pMap}`);
+          }
+          if (p.instructions) {
+            lines.push(`    ℹ️ ${p.instructions}`);
+          }
+        });
       } else {
         lines.push(`• Transfer ${idx + 1}`);
       }

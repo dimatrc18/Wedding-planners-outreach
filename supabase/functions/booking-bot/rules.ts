@@ -214,6 +214,9 @@ export function mapChildSeat(child: ChildInfo): ChildInfo {
 export const STANDBY_KEYWORD_RE =
   /(?:^|[^\p{L}\p{N}])(?:stand\s*-?\s*by|disposal|disposi(?:zione|tion)|a\s+disposizione|распоряжен\p{L}*|hourly|по\s+часам|почасов\p{L}*|package)(?=[^\p{L}\p{N}]|$)/iu;
 
+export const STRICT_STANDBY_RE =
+  /(?:^|[^\p{L}\p{N}])(?:stand\s*-?\s*by|disposal|disposi(?:zione|tion)|a\s+disposizione|распоряжен\p{L}*|hourly|по\s+часам|почасов\p{L}*|\d+(?:\.\d+)?\s*(?:h|hrs?|hours?)\s*(?:\/|per)\s*day)(?=[^\p{L}\p{N}]|$)/iu;
+
 /**
  * Automatically detects and computes total standby/disposal hours.
  * Returns null for ordinary transfers / round trips (e.g. Milan → Zermatt and back a week later).
@@ -224,14 +227,29 @@ export function calculateStandbyHours(
   rides: Ride[]
 ): number | null {
   const hasStandbyKeyword = STANDBY_KEYWORD_RE.test(sourceText);
-  // A standby block happens on one service day. Rides on different dates = transfers, never standby.
+  const hasStrictStandby = STRICT_STANDBY_RE.test(sourceText);
+  // A standby block happens on one service day unless explicit standby/disposal/hourly vocabulary is used across days.
   const distinctDates = new Set(rides.map((r) => r.date).filter(Boolean));
   const singleServiceDay = distinctDates.size <= 1;
 
-  if (!singleServiceDay) return null;
+  if (!singleServiceDay && !hasStrictStandby) return null;
+
+  // 0. Per-day standby patterns take priority over multi-day totals (e.g. "10h/day (20 hours total)" -> 10)
+  const perDayMatch =
+    sourceText.match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h|часов|часа|ore)\s*(?:\/|per|в)\s*(?:day|день|giorno)/iu) ||
+    sourceText.match(/(\d+(?:\.\d+)?)\s*-?\s*(?:hours?|hrs?|h)\s+(?:hourly\s+)?stand\s*-?\s*by/iu);
+  if (perDayMatch) {
+    const val = parseFloat(perDayMatch[1]);
+    if (val >= 1 && val <= 24) {
+      return Math.round(val * 10) / 10;
+    }
+  }
 
   // 1. Direct from Gemini if valid positive number
   if (typeof rawHours === "number" && rawHours > 0) {
+    if (!singleServiceDay && rawHours > 16 && distinctDates.size > 1 && rawHours % distinctDates.size === 0) {
+      return Math.round((rawHours / distinctDates.size) * 10) / 10;
+    }
     return Math.round(rawHours * 10) / 10;
   }
 
@@ -243,7 +261,7 @@ export function calculateStandbyHours(
   const match = sourceText.match(/(?:^|[^\p{L}\p{N}])(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h|часов|часа|час|ore|ora)(?=[^\p{L}\p{N}]|$)/iu);
   if (match) {
     const val = parseFloat(match[1]);
-    if (val >= 1 && val <= 48) {
+    if (singleServiceDay ? (val >= 1 && val <= 48) : (val >= 1 && val <= 16)) {
       return val;
     }
   }
@@ -431,11 +449,20 @@ export function applyBusinessRules(
     };
   });
 
-  // Check for explicit per-leg balance due in text (e.g. "Due after Leg 1 (27 Dec): €952.00")
-  const legDueRe = /(?:due\s+after\s+(?:leg|transfer|ride)\s*(\d+)|после\s*(\d+)-?(?:й|ой)?\s*(?:поездки|трансфера|части))\b(?:\s*\([^)]*\))?\s*[:—–-]?\s*[€$£]?\s*([\d,.]+)/gi;
+  // Check for explicit per-leg / per-day balance due in text (e.g. "Due after Leg 1: €952.00", "€866.25 after Day 1", "€866.25 on Day 1")
+  const legDueRe = /(?:due\s+after\s+(?:leg|transfer|ride|day)\s*(\d+)|после\s*(\d+)-?(?:й|ой)?\s*(?:поездки|трансфера|части|дня))\b(?:\s*\([^)]*\))?\s*[:—–-]?\s*[€$£]?\s*([\d,.]+)/gi;
   for (const m of sourceText.matchAll(legDueRe)) {
     const legNo = parseInt(m[1] || m[2], 10);
     const due = parseFloat(m[3].replace(/,/g, ""));
+    const ride = rides[legNo - 1];
+    if (ride && (ride.balance_due === null || ride.balance_due === undefined)) {
+      ride.balance_due = due;
+    }
+  }
+  const inlineDayDueRe = /[€$£]\s*([\d,.]+)\s*(?:after\s+(?:completion\s+of\s+(?:transfer\s+)?(?:at|on)\s*)?|on|after|for)\s*(?:day|leg)\s*(\d+)/gi;
+  for (const m of sourceText.matchAll(inlineDayDueRe)) {
+    const due = parseFloat(m[1].replace(/,/g, ""));
+    const legNo = parseInt(m[2], 10);
     const ride = rides[legNo - 1];
     if (ride && (ride.balance_due === null || ride.balance_due === undefined)) {
       ride.balance_due = due;
@@ -513,9 +540,17 @@ export function applyBusinessRules(
   const balanceDue = totalPrice !== null ? (totalPrice - (paidDeposit || 0)) : null;
 
   // Standby / Hourly & Vehicle classification
+  const distinctRideDates = new Set(rides.map((r) => r.date).filter(Boolean));
+  const hasMultiDayStandby = STRICT_STANDBY_RE.test(sourceText) && distinctRideDates.size > 1;
   const standbyHours = calculateStandbyHours(raw.standby_hours, sourceText, rides);
   const isStandby = (standbyHours !== null && standbyHours > 0) ||
-    (STANDBY_KEYWORD_RE.test(sourceText) && new Set(rides.map((r) => r.date)).size <= 1);
+    (STANDBY_KEYWORD_RE.test(sourceText) && distinctRideDates.size <= 1) ||
+    hasMultiDayStandby;
+  if (isStandby && distinctRideDates.size > 1) {
+    rides.forEach((r) => {
+      r.role = "standby";
+    });
+  }
   const standbyDuration = standbyHours ? ` (${standbyHours}h)` : "";
 
   const isBusOrSprinter = /\b(?:bus|sprinter|minibus|coach|24\/28)\b/i.test(sourceText);
@@ -699,7 +734,7 @@ export function applyBusinessRules(
   if (/ski\s*(?:equipment|gear|bags?)|лыж/i.test(sourceText) && !/ski/i.test(notes)) {
     extraNotes.push("Ski equipment to confirm");
   }
-  if (/luggage|baggage|чемодан/i.test(sourceText) && !/luggage/i.test(notes)) {
+  if (/(?:with|travelling\s+with|traveling\s+with|extra|heavy)\s+(?:luggage|baggage)|с\s+чемодан/i.test(sourceText) && !/luggage/i.test(notes)) {
     extraNotes.push("Travelling with luggage");
   }
   if (childrenList.length > 0 && !/child|kid|seat/i.test(notes)) {
@@ -719,7 +754,13 @@ export function applyBusinessRules(
   const isRoundTrip = rides.length === 2 && rides[1].role === "return";
 
   if (isStandby) {
-    serviceType = standbyHours ? `Standby (${standbyHours} hours)` : "Standby Service";
+    if (distinctRideDates.size > 1) {
+      serviceType = standbyHours
+        ? `Standby (${standbyHours}h/day × ${distinctRideDates.size} days)`
+        : `Standby (${distinctRideDates.size} days)`;
+    } else {
+      serviceType = standbyHours ? `Standby (${standbyHours} hours)` : "Standby Service";
+    }
   } else if (isRoundTrip) {
     serviceType = "Round-Trip Transfer";
   } else if (!serviceType || /stand\s*-?\s*by|hourly|disposal|disposizione/i.test(serviceType)) {
@@ -812,37 +853,64 @@ export function allocateFinance(booking: BookingData): BookingData {
 
   if (rides.length === 0) return booking;
 
-  const isRoundTrip = rides.length === 2 && rides[1].role === "return" && !isStandbyBooking(booking);
+  const distinctDates = new Set(rides.map((r) => r.date).filter(Boolean));
+  const isStandby = isStandbyBooking(booking);
+  const isMultiDaySplit =
+    (rides.length === 2 && rides[1].role === "return" && !isStandby) ||
+    (isStandby && distinctDates.size > 1 && rides.length >= 2);
 
-  // Check if explicit per-leg prices or per-leg balance dues are already provided
-  const hasExplicitPrices = rides.length === 2 && rides.every((r) => typeof r.price === "number" && r.price > 0);
-  const hasExplicitDues = rides.length === 2 && rides.every((r) => typeof r.balance_due === "number" && r.balance_due >= 0);
+  // Check if explicit per-leg / per-day prices or balances due are already provided
+  const hasExplicitPrices = rides.length >= 2 && rides.every((r) => typeof r.price === "number" && r.price > 0);
+  const hasExplicitDues = rides.length >= 2 && rides.every((r) => typeof r.balance_due === "number" && r.balance_due >= 0);
 
   if (hasExplicitDues) {
-    // Both legs have explicitly specified balance due amounts (e.g. Due after Leg 1: 952, Due after Leg 2: 900)
+    // Both/all legs have explicitly specified balance due amounts (e.g. Due after Leg 1: 952, Due after Leg 2: 900)
     // Keep them intact!
-    if (!hasExplicitPrices && isRoundTrip) {
-      const half = Math.round(total / 2);
-      rides[0].price = half;
-      rides[1].price = round2(total - half);
+    if (!hasExplicitPrices && isMultiDaySplit) {
+      const perRide = rides.length === 2 && Number.isInteger(total)
+        ? Math.round(total / 2)
+        : round2(total / rides.length);
+      let assigned = 0;
+      for (let i = 0; i < rides.length; i++) {
+        rides[i].price = i === rides.length - 1 ? round2(total - assigned) : perRide;
+        assigned = round2(assigned + perRide);
+      }
     }
-  } else if (hasExplicitPrices && isRoundTrip) {
-    // Both legs have explicit prices (e.g. 1270 and 1200)
+  } else if (hasExplicitPrices && isMultiDaySplit) {
+    // All legs have explicit prices (e.g. 1270 and 1200)
     // Split remaining balance proportionally to the leg prices:
-    const firstLegDue = Math.round((rides[0].price! / total) * balance);
-    rides[0].balance_due = firstLegDue;
-    rides[1].balance_due = round2(balance - firstLegDue);
-  } else if (isRoundTrip) {
-    // Default fallback: 50/50 split
-    if (rides[0].price === null || rides[0].price === undefined) {
-      const half = Math.round(total / 2);
-      rides[0].price = half;
-      rides[1].price = round2(total - half);
+    let assignedDue = 0;
+    for (let i = 0; i < rides.length; i++) {
+      if (i === rides.length - 1) {
+        rides[i].balance_due = round2(balance - assignedDue);
+      } else {
+        const rawShare = (rides[i].price! / total) * balance;
+        const legDue = rides.length === 2 && Number.isInteger(balance) ? Math.round(rawShare) : round2(rawShare);
+        rides[i].balance_due = legDue;
+        assignedDue = round2(assignedDue + legDue);
+      }
     }
-    if (rides[0].balance_due === null || rides[0].balance_due === undefined) {
-      const firstLegDue = Math.floor(balance / 2);
-      rides[0].balance_due = firstLegDue;
-      rides[1].balance_due = round2(balance - firstLegDue);
+  } else if (isMultiDaySplit) {
+    // Default fallback: equal split across legs / days
+    if (rides.some((r) => r.price === null || r.price === undefined)) {
+      const perRide = rides.length === 2 && Number.isInteger(total)
+        ? Math.round(total / 2)
+        : round2(total / rides.length);
+      let assigned = 0;
+      for (let i = 0; i < rides.length; i++) {
+        rides[i].price = i === rides.length - 1 ? round2(total - assigned) : perRide;
+        assigned = round2(assigned + perRide);
+      }
+    }
+    if (rides.some((r) => r.balance_due === null || r.balance_due === undefined)) {
+      const firstLegDue = rides.length === 2 && Number.isInteger(balance)
+        ? Math.floor(balance / 2)
+        : round2(balance / rides.length);
+      let assignedDue = 0;
+      for (let i = 0; i < rides.length; i++) {
+        rides[i].balance_due = i === rides.length - 1 ? round2(balance - assignedDue) : firstLegDue;
+        assignedDue = round2(assignedDue + firstLegDue);
+      }
     }
   } else {
     if (rides[0].price === null || rides[0].price === undefined) {
