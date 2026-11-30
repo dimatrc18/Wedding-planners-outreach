@@ -127,8 +127,13 @@ export const GEMINI_BOOKING_SCHEMA = {
         type: "OBJECT",
         properties: {
           ride_no: { type: "INTEGER" },
-          role: { type: "STRING", enum: ["outbound", "return", "transfer"] },
+          role: { type: "STRING", enum: ["outbound", "return", "transfer", "standby"] },
           raw_date: { type: "STRING", nullable: true },
+          end_time: {
+            type: "STRING",
+            description: "Standby/service window end time (HH:MM) if a service range like 09:00–19:00 is given. Do NOT put the standby window end time on a destination drop-off stop.",
+            nullable: true,
+          },
           est_duration_min: { type: "INTEGER", nullable: true },
           price: {
             type: "NUMBER",

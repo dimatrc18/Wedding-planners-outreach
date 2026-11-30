@@ -166,6 +166,15 @@ export function addDays(dateIso: string, days = 1): string {
   return d.toISOString().split("T")[0];
 }
 
+function addMinutesHHMM(timeStr: string, addMins: number): string | null {
+  const m = timeStr.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const total = (parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + addMins) % (24 * 60);
+  const h = String(Math.floor(total / 60)).padStart(2, "0");
+  const min = String(total % 60).padStart(2, "0");
+  return `${h}:${min}`;
+}
+
 /**
  * Extracts address or coordinates from a Google Maps URL
  */
@@ -416,12 +425,24 @@ export function applyBusinessRules(
       };
     });
 
+    // Deduplicate pickup times when Gemini copies Pickup 1's time onto Pickup 2 without explicit evidence
+    const ridePickups = stops.filter((st) => st.kind === "pickup");
+    if (ridePickups.length > 1 && ridePickups[0].time) {
+      for (let pIdx = 1; pIdx < ridePickups.length; pIdx++) {
+        const p = ridePickups[pIdx];
+        if (p.time && p.time === ridePickups[0].time && !p.evidence.includes(p.time)) {
+          p.time = null;
+        }
+      }
+    }
+
     // Detect first and last stop times
     const firstPickup = stops.find((st) => st.kind === "pickup");
     const lastDropoff = [...stops].reverse().find((st) => st.kind === "dropoff");
 
     const startTime = firstPickup?.time || stops[0]?.time || null;
-    let endTime = lastDropoff?.time || null;
+    const rawEndTime = r.end_time ? normalizeTime(r.end_time).time : null;
+    let endTime = rawEndTime || lastDropoff?.time || null;
     let endDate = rideDate;
 
     // Check midnight crossover (e.g. 23:30 to 00:05)
@@ -549,6 +570,26 @@ export function applyBusinessRules(
   if (isStandby && distinctRideDates.size > 1) {
     rides.forEach((r) => {
       r.role = "standby";
+    });
+  }
+  if (isStandby && standbyHours && standbyHours > 0) {
+    const mins = Math.round(standbyHours * 60);
+    rides.forEach((r) => {
+      if (!r.time) return;
+      const dropoffs = r.stops.filter((st) => st.kind === "dropoff");
+      if (dropoffs.length === 1) {
+        const d = dropoffs[0];
+        const windowEnd = addMinutesHHMM(r.time, mins);
+        const isCopiedWindowEnd =
+          d.time &&
+          windowEnd &&
+          d.time === windowEnd &&
+          (!d.evidence.includes(d.time) || /time\s*[:—–-]\s*\d{1,2}[:.]\d{2}\s*[—–-]\s*\d{1,2}[:.]\d{2}/i.test(d.evidence));
+        if (isCopiedWindowEnd) {
+          r.end_time = r.end_time || windowEnd;
+          d.time = null;
+        }
+      }
     });
   }
   const standbyDuration = standbyHours ? ` (${standbyHours}h)` : "";
@@ -754,13 +795,7 @@ export function applyBusinessRules(
   const isRoundTrip = rides.length === 2 && rides[1].role === "return";
 
   if (isStandby) {
-    if (distinctRideDates.size > 1) {
-      serviceType = standbyHours
-        ? `Standby (${standbyHours}h/day × ${distinctRideDates.size} days)`
-        : `Standby (${distinctRideDates.size} days)`;
-    } else {
-      serviceType = standbyHours ? `Standby (${standbyHours} hours)` : "Standby Service";
-    }
+    serviceType = standbyHours ? `Standby (${standbyHours}h)` : "Standby";
   } else if (isRoundTrip) {
     serviceType = "Round-Trip Transfer";
   } else if (!serviceType || /stand\s*-?\s*by|hourly|disposal|disposizione/i.test(serviceType)) {

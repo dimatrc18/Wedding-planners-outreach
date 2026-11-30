@@ -30,7 +30,9 @@ CRITICAL RULES:
    - If per-leg pricing or per-leg remaining balance due is specified (e.g. "Dec 27: €1,270", "Jan 02: €1,200", "Due after Leg 1: €952.00", "Due after Leg 2: €900.00"), extract each into that ride's "price" and "balance_due".
 9. For Standby / Disposal / Hourly / Multi-Transfer packages:
    - If the booking involves standby/disposal/hourly service (e.g. "standby", "disposal", "disposizione", "hourly", "в распоряжение", or dedicated chauffeur booked across a block of hours):
-     - Calculate or extract total hours into "standby_hours" (e.g. 10 if explicitly mentioned, or calculate duration from start time to finish time across transfers, e.g. 14:00 to 00:00 -> 10 hours).
+     - Calculate or extract per-day hours into "standby_hours" (e.g. 10 if "10h/day" or "10-Hour Standby", or calculate duration from start time to finish time, e.g. 14:00 to 00:00 -> 10 hours).
+     - For a standby window like "09:00 — 19:00 (10h Standby)", put "19:00" in the ride's "end_time" field (when standby finishes), NOT as the "time" on a destination drop-off stop. Leave the destination stop's "time" as null unless an explicit arrival time is stated.
+     - When a ride has multiple pickups ("Pickup 1", "Pickup 2"), do NOT copy Pickup 1's time onto Pickup 2 unless Pickup 2 explicitly has its own time in the text.
    - Standard point-to-point transfers and round trips (even across long distances, e.g. Milan to Zermatt) are NOT standby. Set standby_hours to null.
 10. Vehicle Seating Capacity vs Passenger Party Count:
    - Phrases like "sprinter 24/28 pax", "24/8 pax", "sprinter on 24/28 people", or "V-Class 7 pax" describe the VEHICLE MODEL / CAPACITY, NOT the party count.

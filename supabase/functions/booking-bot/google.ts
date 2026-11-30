@@ -281,21 +281,25 @@ export async function saveBookingToGoogleSheet(
         legId = idx === 0 ? booking.booking_ref : `${booking.booking_ref}-${idx + 1}`;
       }
 
-      // Determine pickup & dropoff preserving hotel/villa names
-      const pStop = ride.stops.find((s) => s.kind === "pickup");
-      const dStop = [...ride.stops].reverse().find((s) => s.kind === "dropoff");
-      const pickupStr = formatStopForSheet(pStop);
-      const dropoffStr = formatStopForSheet(dStop);
+      // Determine pickup & dropoff preserving hotel/villa names (numbered when multiple)
+      const pickups = ride.stops.filter((s) => s.kind === "pickup");
+      const dropoffs = ride.stops.filter((s) => s.kind === "dropoff");
+      const pickupStr = pickups.length > 1
+        ? pickups.map((st, pIdx) => `Pick-up ${pIdx + 1}: ${formatStopForSheet(st)}`).join(" | ")
+        : formatStopForSheet(pickups[0]);
+      const dropoffStr = dropoffs.length > 1
+        ? dropoffs.map((st, dIdx) => `Drop-off ${dIdx + 1}: ${formatStopForSheet(st)}`).join(" | ")
+        : formatStopForSheet(dropoffs[dropoffs.length - 1]);
 
-      // Build client notes including flight and extra stops
+      // Build client notes including flight and extra intermediate dropoffs (pickups are all in pick_up column)
       const notesParts: string[] = [];
       if (ride.flight?.number) {
         notesParts.push(`Flight: ${ride.flight.number}`);
       }
-      if (ride.stops.length > 2) {
-        const intermediate = ride.stops
-          .slice(1, -1)
-          .map((s) => `${s.kind === "pickup" ? "Pick" : "Drop"} ${s.time ? `(${s.time})` : ""}: ${s.place}`)
+      const midDropoffs = ride.stops.slice(1, -1).filter((s) => s.kind === "dropoff");
+      if (midDropoffs.length > 0) {
+        const intermediate = midDropoffs
+          .map((s) => `Drop ${s.time ? `(${s.time})` : ""}: ${s.place}`)
           .join(" -> ");
         notesParts.push(`Stops: ${intermediate}`);
       }
@@ -453,6 +457,46 @@ export function formatCalendarDescription(lines: string[]): string {
 }
 
 /**
+ * Formats stops for Google Calendar event description with numbered Pick-up 1/2 and Drop-off 1/2 when multiple exist.
+ */
+function formatCalendarStops(
+  stops: BookingData["rides"][number]["stops"],
+  options: { includeStopTimes: boolean; isTimeTbd: boolean }
+): string[] {
+  const pickupTotal = stops.filter((s) => s.kind === "pickup").length;
+  const dropoffTotal = stops.filter((s) => s.kind === "dropoff").length;
+  let pCount = 0;
+  let dCount = 0;
+  const lines: string[] = [];
+
+  for (const st of stops) {
+    const isPick = st.kind === "pickup";
+    const icon = isPick ? "📍" : "🏁";
+    if (isPick) pCount += 1;
+    else dCount += 1;
+
+    const label = isPick
+      ? (pickupTotal > 1 ? `Pick-up ${pCount}` : "Pick-up")
+      : (dropoffTotal > 1 ? `Drop-off ${dCount}` : "Drop-off");
+    const placeHtml = st.maps_url ? `<a href="${st.maps_url}">${st.place}</a>` : st.place;
+    const isFirstPickTbd = isPick && pCount === 1 && options.isTimeTbd;
+    const timeStr = options.includeStopTimes
+      ? (st.time ? ` (${st.time})` : (isFirstPickTbd ? " (Time TBD ⚠️)" : ""))
+      : "";
+
+    let sLine = `${icon} <b>${label}${timeStr}:</b> ${placeHtml}`;
+    if (isFirstPickTbd) {
+      sLine += `<br>&nbsp;&nbsp;<i>⚠️ Exact pick-up time pending client confirmation (holding 10:00)</i>`;
+    }
+    if (st.instructions) {
+      sLine += `<br>&nbsp;&nbsp;<i>ℹ️ ${st.instructions}</i>`;
+    }
+    lines.push(sLine);
+  }
+  return lines;
+}
+
+/**
  * Creates or updates Google Calendar events for each ride
  */
 export async function saveBookingToGoogleCalendar(
@@ -548,16 +592,7 @@ export async function saveBookingToGoogleCalendar(
 
     booking.rides.forEach((r, rIdx) => {
       descLines.push(`<b>• Leg ${rIdx + 1} (${r.time || ""}${r.end_time ? ` — ~${r.end_time}` : ""})</b>`);
-      r.stops.forEach((st) => {
-        const isPick = st.kind === "pickup";
-        const icon = isPick ? "📍" : "🏁";
-        const label = isPick ? "Pick-up" : "Drop-off";
-        const placeHtml = st.maps_url ? `<a href="${st.maps_url}">${st.place}</a>` : st.place;
-        descLines.push(`${icon} <b>${label}:</b> ${placeHtml}`);
-        if (st.instructions) {
-          descLines.push(`&nbsp;&nbsp;<i>ℹ️ ${st.instructions}</i>`);
-        }
-      });
+      descLines.push(...formatCalendarStops(r.stops, { includeStopTimes: false, isTimeTbd: false }));
     });
 
     if (booking.party.children.length > 0) {
@@ -749,19 +784,7 @@ export async function saveBookingToGoogleCalendar(
 
     descLines.push(`<hr>`);
     descLines.push("<b>📍 ITINERARY & STOPS:</b>");
-    ride.stops.forEach((st) => {
-      const isPick = st.kind === "pickup";
-      const icon = isPick ? "📍" : "🏁";
-      const label = isPick ? "Pick-up" : "Drop-off";
-      const placeHtml = st.maps_url ? `<a href="${st.maps_url}">${st.place}</a>` : st.place;
-      const timeStr = st.time ? ` (${st.time})` : (isPick && isTimeTbd ? " (Time TBD ⚠️)" : "");
-      let sLine = `${icon} <b>${label}${timeStr}:</b> ${placeHtml}`;
-      if (isPick && isTimeTbd) {
-        sLine += `<br>&nbsp;&nbsp;<i>⚠️ Exact pick-up time pending client confirmation (holding 10:00)</i>`;
-      }
-      if (st.instructions) sLine += `<br>&nbsp;&nbsp;<i>ℹ️ ${st.instructions}</i>`;
-      descLines.push(sLine);
-    });
+    descLines.push(...formatCalendarStops(ride.stops, { includeStopTimes: true, isTimeTbd }));
 
     if (ride.price !== null) {
       descLines.push(`<hr>`);

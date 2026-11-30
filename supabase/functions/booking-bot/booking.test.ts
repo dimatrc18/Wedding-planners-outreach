@@ -409,7 +409,7 @@ Deno.test("applyBusinessRules normalizes service_type to Standby (10 hours)", ()
 
   const booking = applyBusinessRules(rawData, "Standby 10 hours Bellagio wedding transfers");
   assertEquals(booking.standby_hours, 10);
-  assertEquals(booking.service_type, "Standby (10 hours)");
+  assertEquals(booking.service_type, "Standby (10h)");
   assertEquals(booking.rides.length, 3);
   console.log("✅ applyBusinessRules normalized standby service_type passed!");
 });
@@ -825,7 +825,7 @@ Deno.test("Multi-day standby (Karen Guiboux) classifies as Standby (not Round-Tr
         raw_date: "4 Sept 2027",
         stops: [
           { seq: 1, kind: "pickup", time: "09:00", place: "Cross Manzoni, Milan", evidence: "Pickup 1: Cross Manzoni, Milan" },
-          { seq: 2, kind: "pickup", place: "Hilton Milan", address: "Via Luigi Galvani 12", evidence: "Pickup 2: Hilton Milan" },
+          { seq: 2, kind: "pickup", time: "09:00", place: "Hilton Milan", address: "Via Luigi Galvani 12", evidence: "Pickup 2: Hilton Milan" },
           { seq: 3, kind: "dropoff", time: "19:00", place: "Autodromo Nazionale Monza (F1 Circuit)", instructions: "Standby & return to Milan", evidence: "Autodromo Nazionale Monza" },
         ],
       },
@@ -845,9 +845,13 @@ Deno.test("Multi-day standby (Karen Guiboux) classifies as Standby (not Round-Tr
   const booking = applyBusinessRules(raw, karenText, new Date("2026-11-30T10:30:00Z"));
 
   assertEquals(isStandbyBooking(booking), true, "Must classify as Standby");
+  assertEquals(booking.service_type, "Standby (10h)", "Sheet service_type must be Standby (10h)");
   assertEquals(booking.standby_hours, 10, "Standby hours per day must be 10 (not 20)");
   assertEquals(booking.rides[0].role, "standby", "Day 1 ride role must be standby");
   assertEquals(booking.rides[1].role, "standby", "Day 2 ride role must be standby");
+  assertEquals(booking.rides[0].stops[1].time, null, "Duplicated Pickup 1 time on Pickup 2 must be stripped");
+  assertEquals(booking.rides[0].stops[2].time, null, "Standby window end time 19:00 on Monza dropoff must be stripped");
+  assertEquals(booking.rides[0].end_time, "19:00", "Standby window end time 19:00 must stay on ride.end_time");
   assertEquals(booking.rides[0].balance_due, 866.25, "Day 1 balance due must be 866.25");
   assertEquals(booking.rides[1].balance_due, 866.25, "Day 2 balance due must be 866.25");
   assert(!booking.client_notes.includes("Travelling with luggage"), "Must NOT add spurious Travelling with luggage note from '• Luggage: Standard'");
@@ -855,6 +859,7 @@ Deno.test("Multi-day standby (Karen Guiboux) classifies as Standby (not Round-Tr
   const card = renderBookingCard(booking, "draft-karen");
   assert(card.text.includes("10-Hour Standby Service (2 Days)"), "Card service must show 10-Hour Standby Service (2 Days)");
   assert(!card.text.includes("Round-Trip Transfer"), "Card must NOT show Round-Trip Transfer");
+  assert(!card.text.includes("Drop-off (~19:00)"), "Card must NOT show standby window end 19:00 as Drop-off time");
   assert(card.text.includes("⏱ DAY 1 (10h Standby)"), "Card must show DAY 1 standby header");
   assert(card.text.includes("⏱ DAY 2 (10h Standby)"), "Card must show DAY 2 standby header");
   assert(!card.text.includes("OUTBOUND") && !card.text.includes("RETURN"), "Card must NOT show OUTBOUND/RETURN headers for multi-day standby");
