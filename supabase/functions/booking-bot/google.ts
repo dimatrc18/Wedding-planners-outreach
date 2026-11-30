@@ -615,7 +615,7 @@ export async function saveBookingToGoogleCalendar(
     if (booking.client_notes) {
       descLines.push(`<hr>`);
       descLines.push(`<b>📝 NOTES:</b>`);
-      descLines.push(booking.client_notes);
+      booking.client_notes.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((l) => descLines.push(l));
     }
 
     const eventId = toCalendarEventId(booking.booking_ref);
@@ -801,7 +801,7 @@ export async function saveBookingToGoogleCalendar(
     if (booking.client_notes) {
       descLines.push(`<hr>`);
       descLines.push(`<b>📝 NOTES:</b>`);
-      descLines.push(booking.client_notes);
+      booking.client_notes.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((l) => descLines.push(l));
     }
 
     const eventBody = {

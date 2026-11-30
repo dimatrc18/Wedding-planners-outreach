@@ -1,6 +1,6 @@
 // Comprehensive Deno test suite for Dorogo Booking Copilot
 import { assertEquals, assertNotEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { normalizeDate, normalizeTime, parseGoogleMapsUrl, mapChildSeat, applyBusinessRules, calculateStandbyHours, isStandbyBooking } from "./rules.ts";
+import { normalizeDate, normalizeTime, parseGoogleMapsUrl, mapChildSeat, applyBusinessRules, calculateStandbyHours, isStandbyBooking, formatNotesAsBullets } from "./rules.ts";
 import { extractBookingWithGemini } from "./extract.ts";
 import { getGoogleAccessToken, toCalendarEventId, formatCalendarDescription } from "./google.ts";
 import { buildCompactCopyText, buildEditableBookingText, buildFullCardPlainText, renderEditCopyCard, renderBookingCard } from "./card.ts";
@@ -872,4 +872,34 @@ Deno.test("Multi-day standby (Karen Guiboux) classifies as Standby (not Round-Tr
   assert(plain.includes("⏱ DAY 1 (10h Standby)"), "Plain card must show DAY 1 standby header");
 
   console.log("✅ Multi-day standby (Karen Guiboux) test passed cleanly!");
+});
+
+// 17. UNIT TEST: Bullet-point client_notes normalization across card & calendar
+Deno.test("formatNotesAsBullets normalizes long or numbered notes into clean bullet lines for card & calendar", () => {
+  const longProse =
+    "Client noted they may add 2 more people (up to 6–7 Pax max in V-Class) at no extra charge; client must confirm final headcount in advance. Balance payments (€866.25 per day) payable by credit card on site upon completion of each day. Overtime €110/hr.";
+
+  const bullets = formatNotesAsBullets(longProse, ["Confirm Cross Manzoni street number"]);
+  const bulletLines = bullets.split("\n");
+  assertEquals(bulletLines.length, 4, "Should split long multi-sentence note + extra into 4 bullet lines");
+  assert(bulletLines.every((l) => l.startsWith("• ")), "Every line must start with '• '");
+
+  const numbered = formatNotesAsBullets("1) Booked boat at 15:00. 2) Standard Sprinter 24/28 pax.");
+  assertEquals(
+    numbered,
+    "• Booked boat at 15:00.\n• Standard Sprinter 24/28 pax.",
+    "Numbered items must become separate bullet lines"
+  );
+
+  // Verify calendar formatter keeps each bullet on its own <br> line
+  const calDesc = formatCalendarDescription([
+    "<b>📝 NOTES:</b>",
+    ...bulletLines,
+  ]);
+  assert(
+    calDesc.includes("<b>📝 NOTES:</b><br>• ") && !calDesc.includes("<br><br>"),
+    "Calendar notes must list each bullet on a separate line without extra blank gaps"
+  );
+
+  console.log("✅ Bullet-point client_notes test passed cleanly!");
 });

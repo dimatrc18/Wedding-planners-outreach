@@ -203,7 +203,11 @@ export function renderBookingCard(
 
   // Client Notes
   if (booking.client_notes) {
-    lines.push(`📝 <b>Notes:</b> ${esc(booking.client_notes)}`);
+    if (booking.client_notes.includes("\n") || booking.client_notes.trim().startsWith("•")) {
+      lines.push(`📝 <b>Notes:</b>\n${esc(booking.client_notes)}`);
+    } else {
+      lines.push(`📝 <b>Notes:</b> ${esc(booking.client_notes)}`);
+    }
   }
 
   // Date / data sanity warnings
@@ -370,7 +374,11 @@ export function buildFullCardPlainText(booking: BookingData): string {
 
   // Client Notes
   if (booking.client_notes) {
-    lines.push(`📝 Notes: ${booking.client_notes}`);
+    if (booking.client_notes.includes("\n") || booking.client_notes.trim().startsWith("•")) {
+      lines.push(`📝 Notes:\n${booking.client_notes}`);
+    } else {
+      lines.push(`📝 Notes: ${booking.client_notes}`);
+    }
   }
 
   // Date / data sanity warnings

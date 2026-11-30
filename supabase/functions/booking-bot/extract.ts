@@ -39,9 +39,15 @@ CRITICAL RULES:
    - Extract the vehicle specification into "vehicle_class".
    - ONLY set "passengers" if the text explicitly states the number of traveling guests (e.g. "22 guests", "transfer all 22 passengers", "we are 4 people"). If no party size is stated, return null for "passengers".
    - Extract "adults" and "children" counts if mentioned (e.g. "2 adults and 2 children").
-11. Comprehensive Notes & Extra Details:
-   - Always extract extra trip context, passenger details, luggage specifications (e.g. "Family of four travelling with luggage", "Ski equipment or standard luggage to confirm"), child seat requirements ("2 kids - ages to confirm for car seats"), and flight notes into "client_notes".
-   - Do NOT drop conversational questions or pending items asked by or to the client.
+11. Concise Bullet-Point Notes & Extra Details:
+   - Write "client_notes" ONLY as short, scannable bullet points (each starting with "• ", one detail per line, ~5–12 words each).
+   - Keep only important operational/chauffeur details (e.g. pending headcount/address changes, payment method on site, overtime rate, permits, ski gear, luggage, child seat ages, questions pending client reply).
+   - NEVER write long paragraphs or repeat fields already captured above (dates, times, vehicle model, base fare, client email/phone).
+   - Example format:
+     • Up to 6–7 pax max (client to confirm headcount)
+     • Balance by credit card after each day
+     • Overtime €110/hr; NCC gate permits included
+     • Confirm exact Cross Manzoni street number
 12. Output MUST conform strictly to the JSON schema provided.
 `;
 }

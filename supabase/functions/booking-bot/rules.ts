@@ -348,6 +348,51 @@ export function calculateStandbyHours(
 }
 
 /**
+ * Normalizes raw notes and extra operational notes into concise newline-separated bullet points ("• ...").
+ */
+export function formatNotesAsBullets(rawNotes: string, extraNotes: string[] = []): string {
+  const items: string[] = [];
+  const pushClean = (raw: string) => {
+    const cleaned = raw
+      .replace(/^(?:[•\-*]\s*|\d{1,2}[.)]\s+)/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) return;
+    if (!items.some((existing) => existing.toLowerCase() === cleaned.toLowerCase())) {
+      items.push(cleaned);
+    }
+  };
+
+  if (rawNotes && rawNotes.trim()) {
+    const initialChunks = rawNotes
+      .split(/\r?\n|\s*\|\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const chunk of initialChunks) {
+      const numberedParts = chunk
+        .split(/(?:^|\s+)\d{1,2}[.)]\s+(?=[A-ZА-ЯЁ0-9])/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      for (const part of numberedParts) {
+        if (part.length > 90 && /[^0-9][.!?]\s+[A-ZА-ЯЁ]/.test(part)) {
+          part.split(/(?<=[^0-9][.!?])\s+(?=[A-ZА-ЯЁ])/).forEach(pushClean);
+        } else {
+          pushClean(part);
+        }
+      }
+    }
+  }
+
+  for (const extra of extraNotes) {
+    pushClean(extra);
+  }
+
+  return items.map((item) => `• ${item}`).join("\n");
+}
+
+/**
  * Applies deterministic business rules to raw extracted Gemini output
  */
 export function applyBusinessRules(
@@ -399,8 +444,16 @@ export function applyBusinessRules(
     if (!ownDate && r.date) {
       ownDate = parseDateStrict(r.date, now);
     }
-    const rideDate = ownDate || parseDateStrict(raw.raw_date || raw.date, now) || baseDate;
+    let rideDate = ownDate || parseDateStrict(raw.raw_date || raw.date, now) || baseDate;
     if (!ownDate && !parsedBaseDate) dateMissing = true;
+    if (rideDate < todayIso) {
+      const yStr = rideDate.slice(0, 4);
+      if (!new RegExp(`(?<!\\d)${yStr}(?!\\d)`).test(sourceText)) {
+        const [, mm, dd] = rideDate.split("-").map(Number);
+        const rolled = buildIso(null, mm, dd, now);
+        if (rolled) rideDate = rolled;
+      }
+    }
 
     // Process Stops
     const stops: Stop[] = (r.stops || []).map((s: any, sIdx: number) => {
@@ -782,9 +835,7 @@ export function applyBusinessRules(
     const count = childrenList.length;
     extraNotes.push(`${count} child seat${count > 1 ? "s" : ""} required (ages pending)`);
   }
-  if (extraNotes.length > 0) {
-    notes = notes ? `${notes} | ${extraNotes.join(" | ")}` : extraNotes.join(" | ");
-  }
+  notes = formatNotesAsBullets(notes, extraNotes);
 
   // Status & Our Notes (balance due) computation
   const status = paidDeposit && paidDeposit > 0 ? "Prepayment Received" : "Confirmed (Unpaid)";
