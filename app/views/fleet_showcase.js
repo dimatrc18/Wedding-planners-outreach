@@ -419,13 +419,14 @@ export const FLEET_LEDGER_ROWS = [
     website: 'https://www.avantgardelimousineservice.it/',
     secondaryWebsite: 'https://www.milanocab.it',
     status: 'confirmed',
-    statusLabel: 'MXP–MI €250 · MXP–Como €380 · 8h €800 (+IVA)',
-    repliedAt: '29 Oct 2026 · WA Confirmed',
+    statusLabel: 'MXP–MI €250 · MXP–Como €380 · MXP–St.Moritz €1,100 (IVA es.) · 8h €800',
+    repliedAt: '07 Dec 2026 · WA Confirmed',
     ratePdf: null,
     ratePdfName: null,
     transfers: {
       mxp_milano: { label: 'Malpensa (MXP) ⇄ Milano', net: 250 },
-      mxp_como: { label: 'Malpensa (MXP) ⇄ Como', net: 380 }
+      mxp_como: { label: 'Malpensa (MXP) ⇄ Como', net: 380 },
+      mxp_st_moritz: { label: 'Malpensa (MXP) → St. Moritz', net: 1100 }
     },
     standby: {
       dispo_8h: { label: 'Disposizione 8h (150 km)', net: 800 },
@@ -491,13 +492,14 @@ export const FLEET_LEDGER_ROWS = [
     website: 'https://www.avantgardelimousineservice.it/',
     secondaryWebsite: 'https://www.milanocab.it',
     status: 'confirmed',
-    statusLabel: 'MXP–MI €250 · MXP–Como €380 · 8h €800 (+IVA)',
-    repliedAt: '29 Oct 2026 · WA Confirmed',
+    statusLabel: 'MXP–MI €250 · MXP–Como €380 · MXP–St.Moritz €1,300 (IVA es.) · 8h €800',
+    repliedAt: '07 Dec 2026 · WA Confirmed',
     ratePdf: null,
     ratePdfName: null,
     transfers: {
       mxp_milano: { label: 'Malpensa (MXP) ⇄ Milano', net: 250 },
-      mxp_como: { label: 'Malpensa (MXP) ⇄ Como', net: 380 }
+      mxp_como: { label: 'Malpensa (MXP) ⇄ Como', net: 380 },
+      mxp_st_moritz: { label: 'Malpensa (MXP) → St. Moritz', net: 1300 }
     },
     standby: {
       dispo_8h: { label: 'Disposizione 8h (150 km)', net: 800 },
@@ -563,13 +565,14 @@ export const FLEET_LEDGER_ROWS = [
     website: 'https://www.avantgardelimousineservice.it/',
     secondaryWebsite: 'https://www.milanocab.it',
     status: 'confirmed',
-    statusLabel: '€140/h + IVA (8h €1,200 + IVA) · Top VIP Allestimento Speciale',
-    repliedAt: '29 Oct 2026 · WA Confirmed',
+    statusLabel: '€140/h + IVA (8h €1,200) · MXP–St.Moritz €1,300 (IVA es.)',
+    repliedAt: '07 Dec 2026 · WA Confirmed',
     ratePdf: null,
     ratePdfName: null,
     transfers: {
       mxp_milano: { label: 'Malpensa (MXP) ⇄ Milano', net: 250 },
-      mxp_como: { label: 'Malpensa (MXP) ⇄ Como', net: 380 }
+      mxp_como: { label: 'Malpensa (MXP) ⇄ Como', net: 380 },
+      mxp_st_moritz: { label: 'Malpensa (MXP) → St. Moritz', net: 1300 }
     },
     standby: {
       hourly: { label: 'Tariffa oraria a disposizione', net: 140 },
@@ -1884,10 +1887,18 @@ export function applyLocalOverridesAndArchives() {
     avantgarde_sprinter_8_bw: '7 pax + 1 front',
     avantgarde_sprinter_8_top_vip: '7 pax + 1 front'
   };
+  const SEED_TRANSFER_UPGRADES = {
+    avantgarde_sprinter_7_red: { mxp_st_moritz: { label: 'Malpensa (MXP) → St. Moritz', net: 1100 } },
+    avantgarde_sprinter_8_bw: { mxp_st_moritz: { label: 'Malpensa (MXP) → St. Moritz', net: 1300 } },
+    avantgarde_sprinter_8_top_vip: { mxp_st_moritz: { label: 'Malpensa (MXP) → St. Moritz', net: 1300 } }
+  };
   Object.entries(overrides).forEach(([id, data]) => {
     if (!data || archivedMap[id]) return;
     if (SEED_PAX_UPGRADES[id] && (data.paxLabel === '7 pax' || data.paxLabel === '8 pax')) {
       data.paxLabel = SEED_PAX_UPGRADES[id];
+    }
+    if (SEED_TRANSFER_UPGRADES[id]) {
+      data.transfers = { ...SEED_TRANSFER_UPGRADES[id], ...(data.transfers || {}) };
     }
     if (Array.isArray(data.photos)) {
       data.photos = data.photos.filter(

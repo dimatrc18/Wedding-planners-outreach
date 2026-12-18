@@ -14,11 +14,11 @@ Deno.serve((req) => handle(req, async () => {
     try { out[name] = await fn(); } catch (e) { out[name] = { error: (e as Error).message }; }
   };
 
-  // 1. Inbound processing (stops sequences on replies) - max 10s timeout guard
+  // 1. Inbound processing (stops sequences on replies) - max 25s timeout guard
   if (job === 'all' || job === 'inbox' || job === 'dispatch') {
     await run('inbox', () => Promise.race([
       syncInbox(db, settings, now),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('inbox_timeout_10s')), 10000))
+      new Promise((_, reject) => setTimeout(() => reject(new Error('inbox_timeout_25s')), 25000))
     ]));
   }
   if (job === 'all' || job === 'inbox' || job === 'dispatch' || job === 'events_inbox') {

@@ -417,16 +417,23 @@ test('Rate Card AI Facts: zero provider leaks, 7–8p Sprinter Area C exclusion,
     /Lake Como Minibus|16p Ford White|12–16p/i,
     'Overpriced 12–16p Como Driver minibus tier must be excluded from outward AI rate facts'
   );
+  assert.doesNotMatch(
+    facts,
+    /Coach Black VIP \(30p/i,
+    'Removed Coach Black VIP (30p) tier must be excluded from outward AI rate facts'
+  );
   for (const expected of [
     '10h / 200 km Full Day',
     '8h / 150 km Full Day on ALL buses',
-    'MB Sprinter VIP Black (7–8p', '€135/h (4h min €540)', 'Full Day 8h/150km €1,000',
-    'MB Sprinter Top Luxury (7–8p', 'Min €480', '€200/h (4h min €800)', 'Full Day 8h/150km €1,500',
-    'Touring Minibus Std (16–20p', 'Min €570', 'Full Day 8h/150km €880',
-    'Minibus Black VIP (20p', 'MXP↔Como €690', 'Min €630', '€220/h (4h min €880)', 'Full Day 8h/150km €1,190',
-    'Touring Midibus Std (28–30p', 'MXP↔Como €750', 'Min €690', '€220/h (4h min €880)', 'Full Day 8h/150km €1,130',
-    'Coach Black VIP (30p', 'MXP↔Como €780', 'Min €690', '€235/h (4h min €940)', 'Full Day 8h/150km €1,500',
-    'Grand Turismo Coach (50–55p', 'MXP↔Como €880', 'Min €750', '€225/h (4h min €900)', 'Full Day 8h/150km €1,150',
+    'Mercedes-Benz E-Class', '€2.90/km', 'MXP↔Como €145', '€85/h (4h min €340)',
+    'Mercedes-Benz V-Class', '€3.30/km', 'MXP↔Como €165', '€95/h (4h min €380)',
+    'Mercedes-Benz S-Class', '€5.73/km', 'MXP↔Como €285', '€200/h (4h min €800)',
+    'MB Sprinter VIP Black (7–8p', 'MXP↔Como €500', '€135/h (4h min €540)', 'Full Day 8h/150km €950',
+    'MB Sprinter Top Luxury (7–8p', 'Min €480', 'MXP↔Como €520', '€170/h (4h min €680)', 'Full Day 8h/150km €1,350',
+    'Touring Minibus Std (16–20p', 'Min €550', 'MXP↔Como €600', '€140/h (4h min €560)', 'Full Day 8h/150km €850',
+    'Minibus Black VIP (20p', 'MXP↔Como €690', 'Min €630', '€165/h (4h min €660)', 'Full Day 8h/150km €1,080',
+    'Touring Midibus Std (28–30p', 'MXP↔Como €650', 'Min €590', '€155/h (4h min €620)', 'Full Day 8h/150km €950',
+    'Grand Turismo Coach (50–55p', 'MXP↔Como €700', 'Min €650', '€180/h (4h min €720)', 'Full Day 8h/150km €1,050',
   ]) {
     assert.ok(facts.includes(expected), `Expected rate card fact to include "${expected}"`);
   }

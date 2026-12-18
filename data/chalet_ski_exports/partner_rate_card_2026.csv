@@ -1,0 +1,10 @@
+Vehicle_Class,Capacity,Rate_Per_Km_EUR,Min_Transfer_EUR,MXP_Como_50km_EUR,MXP_Bay_Fee_EUR,Hourly_Rate_EUR,Min_4h_Total_EUR,Full_Day_Total_EUR,Full_Day_Terms,Majority_Supplier_Cost_8h_EUR,Est_Net_Profit_8h_EUR,VAT_Status,Notes
+Mercedes-Benz E-Class,1-3p (2 bags),2.90,100,145.00,0,85,340,800.00,10h / 200 km,In-house / Partner,Direct fleet,Excl. 10% VAT,Executive Sedan - Solo VIPs & Vendors. Free Milan & Como ZTL.
+Mercedes-Benz V-Class,6-7p (7 bags),3.30,110,165.00,0,95,380,880.00,10h / 200 km,In-house / Partner,Direct fleet,Excl. 10% VAT,Primary Villa Shuttle. Clears narrow historic villa gates.
+Mercedes-Benz S-Class,1-3p (2 bags),5.73,200,285.00,0,200,800,1800.00,10h / 200 km,6.30/km incl. VAT target,Flagship margin,Excl. 10% VAT,Bridal Flagship Sedan (6.30 EUR/km incl. 10% VAT).
+MB Sprinter VIP Black,7-8p (8 bags),10.00,350,500.00,30,135,540,950.00,8h / 150 km,800 (Avantgarde Red/Yacht),+150,Excl. 10% VAT,Total Black unbranded VIP Sprinter. Excludes Milan Area C weekday pass.
+MB Sprinter Top Luxury,7-8p (8 bags),10.40,480,520.00,30,170,680,1350.00,8h / 150 km,1200 (Avantgarde Top VIP),+150,Excl. 10% VAT,Bespoke jet-class reclining lounge conversion for VVIPs.
+Touring Minibus Std,16-20p (12 hold),12.00,550,600.00,30,140,560,850.00,8h / 150 km,650-700 (Guizzetti/Landway),+150 to +200,Excl. 10% VAT,MB Sprinter / Indcar Wing. Value touring shuttle (<8m wheelbase).
+Minibus Black VIP,20p (14 hold),13.80,630,690.00,30,165,660,1080.00,8h / 150 km,900-950 (Perletti/Avantgarde),+130 to +180,Excl. 10% VAT,Total Black unbranded executive leather finish for gala arrivals.
+Touring Midibus Std,28-30p (13 hold),13.00,590,650.00,30,155,620,950.00,8h / 150 km,720-800 (Guizzetti/Landway),+150 to +230,Excl. 10% VAT,Iveco GT / Wing multi-brand. Majority 3/4 supplier anchor (Como 500 + 150).
+Grand Turismo Coach,50-55p (50 hold),14.00,650,700.00,30,180,720,1050.00,8h / 150 km,800-900 (Guizzetti/Landway),+150 to +250,Excl. 10% VAT,Setra / MB Tourismo / Irizar. Mass trunk lines (Como est. 520-550 + 150).

@@ -13,7 +13,7 @@ import * as tools from './views/tools.js?v=9.1';
 import * as visibility from './views/visibility.js?v=9.7';
 import * as settings from './views/settings.js?v=9.1';
 import * as busPartners from './views/bus_partners.js?v=9.1';
-import * as fleetShowcase from './views/fleet_showcase.js?v=10.13';
+import * as fleetShowcase from './views/fleet_showcase.js?v=10.15';
 import * as eventPartners from './views/event_partners.js?v=20261103_v8';
 import * as eventTemplates from './views/event_templates.js?v=20261103_v8';
 import * as eventOutbox from './views/event_outbox.js?v=20261103_v8';
@@ -40,15 +40,15 @@ const ROUTES = {
 const SECTIONS = [
   {
     id: 'bus',
-    label: '🚌 Bus Fleet Outreach',
+    label: 'Fleet & Rates',
     items: [
-      { key: 'bus_partners', label: 'Bus Fleet Partners', icon: 'partners', bold: true },
-      { key: 'fleet_showcase', label: 'Partner Fleet & Rates', icon: 'board', bold: true },
+      { key: 'bus_partners', label: 'Fleet Partners', icon: 'partners' },
+      { key: 'fleet_showcase', label: 'Rate Ledger', icon: 'board' },
     ],
   },
   {
     id: 'wedding',
-    label: '💍 Wedding Outreach',
+    label: 'Weddings',
     items: [
       { key: 'today', label: 'Today', icon: 'today', hasBadge: true },
       { key: 'pipeline', label: 'Pipeline', icon: 'board' },
@@ -62,7 +62,7 @@ const SECTIONS = [
   },
   {
     id: 'events',
-    label: '🏛️ Milano Home & Fairs',
+    label: 'Home & Fairs',
     items: [
       { key: 'event_partners', label: 'Foreign Exhibiting Teams (84)', icon: 'partners', bold: true },
       { key: 'event_templates', label: 'Fair Sequences & Rates', icon: 'template', bold: true },
@@ -141,21 +141,23 @@ function shell() {
             ${idx > 0 ? '<div class="divider" style="margin: 8px 6px;"></div>' : ''}
             <div class="rail-section-group" data-group="${sec.id}">
               <button type="button" class="rail-section-btn ${hasActive ? 'has-active' : ''}" data-rail-section="${sec.id}" aria-expanded="${isOpen}">
-                <span class="rail-section-title">${sec.label}</span>
+                <span class="rail-section-title">${esc(sec.label)}</span>
                 <span class="rail-section-meta">
                   ${sec.id === 'wedding' && n ? `<span class="count">${n}</span>` : ''}
-                  ${sec.id === 'bus' && busBadgeCount() ? `<span class="count ok" style="background:#0F766E">${busBadgeCount()}</span>` : ''}
-                  ${sec.id === 'events' && eventBadgeCount() ? `<span class="count ok" style="background:#2563EB">${eventBadgeCount()}</span>` : ''}
+                  ${sec.id === 'bus' && busBadgeCount() ? `<span class="count ok">${busBadgeCount()}</span>` : ''}
+                  ${sec.id === 'events' && eventBadgeCount() ? `<span class="count info">${eventBadgeCount()}</span>` : ''}
                   <span class="rail-section-chevron">${icon('chevron_right', 13)}</span>
                 </span>
               </button>
               <div class="rail-section-content ${isOpen ? 'is-open' : 'is-collapsed'}" id="rail-section-${sec.id}">
+                <div class="rail-section-inner">
                 ${sec.items.map((it) => `
-                  <a class="nav-link ${r.name === it.key ? 'active' : ''}" href="#${it.key}" style="${it.bold ? 'font-weight:600;display:flex;align-items:center' : ''}">
-                    ${icon(it.icon)}<span>${esc(it.label)}</span>
+                  <a class="nav-link ${r.name === it.key ? 'active' : ''}" href="#${it.key}">
+                    ${icon(it.icon)}<span class="nav-label">${esc(it.label)}</span>
                     ${it.hasBadge && n ? `<span class="count">${n}</span>` : ''}
                   </a>
                 `).join('')}
+                </div>
               </div>
             </div>
           `;
@@ -211,11 +213,15 @@ function renderView() {
   const r = parseHash();
   const route = ROUTES[r.name];
   const isTools = r.name === 'tools' || r.name === 'visibility';
-  if (current !== r.name || !document.getElementById('view')) shell();
-  else {
-    // keep nav badges fresh without rebuilding the shell
+  const prevWasTools = current === 'tools' || current === 'visibility';
+  // Mount rail once per mode so clicking links never rebuilds .rail or resets scrollTop
+  if (!document.getElementById('view') || !document.querySelector('.rail') || (current && prevWasTools !== isTools)) {
+    shell();
+  } else {
+    // Keep nav badges fresh in-place without rebuilding the shell
     const n = badgeCount();
     const busN = busBadgeCount();
+    const evN = eventBadgeCount();
     document.querySelectorAll('.nav-link .count, .tabbar .dot, .rail-section-btn .count').forEach((el) => el.remove());
     if (n) {
       document.querySelector('.nav-link[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="count">${n}</span>`);
@@ -223,7 +229,10 @@ function renderView() {
       document.querySelector('.tabbar a[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="dot">${n}</span>`);
     }
     if (busN) {
-      document.querySelector('.rail-section-btn[data-rail-section="bus"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count ok" style="background:#0F766E">${busN}</span>`);
+      document.querySelector('.rail-section-btn[data-rail-section="bus"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count ok">${busN}</span>`);
+    }
+    if (evN) {
+      document.querySelector('.rail-section-btn[data-rail-section="events"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count info">${evN}</span>`);
     }
   }
   const el = document.getElementById('view');

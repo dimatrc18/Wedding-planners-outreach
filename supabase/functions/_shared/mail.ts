@@ -170,45 +170,25 @@ export async function fetchNewMessages(lastUid: number | null, maxMessages = 50,
   const out: any[] = [];
   let newest = lastUid || 0;
   try {
-    // 1. Fetch from INBOX (tracking lastUid progression)
+    let isCatchUp = false;
+    // 1. Fetch from INBOX (bounded UID batching to avoid edge timeout)
     const lock = await client.getMailboxLock('INBOX');
     try {
       const range = lastUid ? { uid: `${lastUid + 1}:*` } : { since: new Date(Date.now() - 3 * 86400000) };
-      for await (const msg of client.fetch(range as any, { uid: true, source: true, envelope: true })) {
-        if (lastUid && msg.uid <= lastUid) continue;
-        newest = Math.max(newest, msg.uid);
-        const parsed: any = await simpleParser(msg.source);
-        const bodyText = String(parsed.text || '').trim() || htmlToPlainText(String(parsed.html || ''));
-        out.push({
-          uid: msg.uid,
-          messageId: parsed.messageId || null,
-          inReplyTo: parsed.inReplyTo || null,
-          references: Array.isArray(parsed.references) ? parsed.references : parsed.references ? [parsed.references] : [],
-          from: parsed.from?.value?.[0]?.address?.toLowerCase() || '',
-          fromName: parsed.from?.value?.[0]?.name || '',
-          subject: parsed.subject || '',
-          date: (parsed.date || new Date()).toISOString(),
-          text: bodyText.slice(0, 20000),
-          autoSubmitted: String(parsed.headers?.get('auto-submitted') || ''),
-          failedRecipients: String(parsed.headers?.get('x-failed-recipients') || ''),
-        });
-        if (out.length >= maxMessages) break;
-      }
-    } finally {
-      lock.release();
-    }
-
-    // 2. Fetch recent messages from INBOX.Junk to catch misfiled bounce notices
-    try {
-      const junkLock = await client.getMailboxLock('INBOX.Junk');
-      try {
-        const junkRange = { since: new Date(Date.now() - 3 * 86400000) };
-        for await (const msg of client.fetch(junkRange as any, { uid: true, source: true, envelope: true })) {
+      const found = await client.search(range as any, { uid: true });
+      const newUids = (Array.isArray(found) ? found : [])
+        .filter((u: number) => !lastUid || u > lastUid)
+        .sort((a: number, b: number) => a - b);
+      isCatchUp = newUids.length > maxMessages;
+      const batchUids = newUids.slice(0, maxMessages);
+      if (batchUids.length > 0) {
+        for await (const msg of client.fetch(batchUids as any, { uid: true, source: { start: 0, maxLength: 65536 }, envelope: true }, { uid: true })) {
+          if (lastUid && msg.uid <= lastUid) continue;
+          newest = Math.max(newest, msg.uid);
           const parsed: any = await simpleParser(msg.source);
           const bodyText = String(parsed.text || '').trim() || htmlToPlainText(String(parsed.html || ''));
           out.push({
-            uid: null, // Junk folder has separate UIDs, do not mix with INBOX newest
-            folder: 'INBOX.Junk',
+            uid: msg.uid,
             messageId: parsed.messageId || null,
             inReplyTo: parsed.inReplyTo || null,
             references: Array.isArray(parsed.references) ? parsed.references : parsed.references ? [parsed.references] : [],
@@ -220,16 +200,51 @@ export async function fetchNewMessages(lastUid: number | null, maxMessages = 50,
             autoSubmitted: String(parsed.headers?.get('auto-submitted') || ''),
             failedRecipients: String(parsed.headers?.get('x-failed-recipients') || ''),
           });
-          if (out.length >= maxMessages * 2) break;
         }
-      } finally {
-        junkLock.release();
       }
-    } catch {
-      // INBOX.Junk is optional; ignore if not present or empty
+    } finally {
+      lock.release();
+    }
+
+    // 2. Fetch recent messages from INBOX.Junk to catch misfiled bounce notices (skip during INBOX catch-up)
+    if (!isCatchUp) {
+      try {
+        const junkLock = await client.getMailboxLock('INBOX.Junk');
+        try {
+          const junkRange = { since: new Date(Date.now() - 3 * 86400000) };
+          const junkFound = await client.search(junkRange as any, { uid: true });
+          const junkUids = (Array.isArray(junkFound) ? junkFound : [])
+            .sort((a: number, b: number) => a - b)
+            .slice(-5);
+          if (junkUids.length > 0) {
+            for await (const msg of client.fetch(junkUids as any, { uid: true, source: { start: 0, maxLength: 65536 }, envelope: true }, { uid: true })) {
+              const parsed: any = await simpleParser(msg.source);
+              const bodyText = String(parsed.text || '').trim() || htmlToPlainText(String(parsed.html || ''));
+              out.push({
+                uid: null, // Junk folder has separate UIDs, do not mix with INBOX newest
+                folder: 'INBOX.Junk',
+                messageId: parsed.messageId || null,
+                inReplyTo: parsed.inReplyTo || null,
+                references: Array.isArray(parsed.references) ? parsed.references : parsed.references ? [parsed.references] : [],
+                from: parsed.from?.value?.[0]?.address?.toLowerCase() || '',
+                fromName: parsed.from?.value?.[0]?.name || '',
+                subject: parsed.subject || '',
+                date: (parsed.date || new Date()).toISOString(),
+                text: bodyText.slice(0, 20000),
+                autoSubmitted: String(parsed.headers?.get('auto-submitted') || ''),
+                failedRecipients: String(parsed.headers?.get('x-failed-recipients') || ''),
+              });
+            }
+          }
+        } finally {
+          junkLock.release();
+        }
+      } catch {
+        // INBOX.Junk is optional; ignore if not present or empty
+      }
     }
   } finally {
-    await client.logout();
+    try { await client.logout(); } catch { client.close(); }
   }
   return { messages: out, lastUid: newest };
 }

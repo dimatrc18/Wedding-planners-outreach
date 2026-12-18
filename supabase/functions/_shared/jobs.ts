@@ -406,6 +406,16 @@ export async function sendDue(db: any, settings: any, now = new Date(), { onlyTo
       }
       sentTotal++; sent++;
       await logEvent(db, 'email_sent', { touch_id: t.id, step: t.step_name, to: targetTo, cc: targetCc, message_id: sentMessageId }, p.id, actor);
+      if (t.step_name === 'reply' && t.approved_by === 'auto_ratecard' && integrations().telegram) {
+        const attName = rcAtt?.filename || 'Partner Rate Card PDF';
+        await tgSend(
+          `✅ <b>Rate card sent automatically</b>\n\n` +
+          `Agency: <b>${tgEscape(p.agency_name)}</b>\n` +
+          `To: <code>${tgEscape(targetTo)}</code>\n` +
+          `Attachment: <code>${tgEscape(attName)}</code>`,
+          [[{ text: 'Open in app', url: appUrl(`prospect/${p.id}`) }]],
+        ).catch((tgErr) => console.error('auto_ratecard tgSend failed', (tgErr as Error).message));
+      }
       results.push({ id: t.id, sent: true });
     } catch (e) {
       if (sentMessageId) {
@@ -1263,30 +1273,52 @@ export async function applyInbound(
   }
 
   let insertedDraft: any = null;
+  let autoApprovedRateCard = false;
   if (fx.draft) {
     if (inbound?.from_address && !fx.draft.to_address) fx.draft.to_address = inbound.from_address;
+    const canAutoSendRateCard =
+      cls.intent === 'wants_rate_card' &&
+      !needsHuman &&
+      !['unsubscribe', 'negative', 'ooo'].includes(cls.sentiment) &&
+      Boolean(fx.draft.attach_rate_card) &&
+      Boolean(fx.draft.body) &&
+      !fx.draft.lint?.errors?.length;
+    if (canAutoSendRateCard) {
+      fx.draft.state = 'approved';
+      fx.draft.approved_by = 'auto_ratecard';
+      fx.draft.approved_at = now.toISOString();
+      fx.draft.scheduled_at = new Date(now.getTime() + 4 * 60 * 1000).toISOString();
+      autoApprovedRateCard = true;
+    }
     const { data: insDraft } = await db.from('touches').insert(fx.draft).select().single();
     insertedDraft = insDraft || fx.draft;
   }
 
-  await logEvent(db, 'reply_received', { sentiment: cls.sentiment, intent: cls.intent, summary: fx.summary, needs_human: needsHuman, escalation_reason: escalationReason }, p.id);
+  await logEvent(db, 'reply_received', { sentiment: cls.sentiment, intent: cls.intent, summary: fx.summary, needs_human: needsHuman, escalation_reason: escalationReason, auto_ratecard: autoApprovedRateCard }, p.id);
 
   if (cls.sentiment !== 'ooo') {
-    const head = needsHuman
-      ? '🚨 <b>Human reply needed</b>'
-      : fx.alert
-        ? '🟢 <b>Positive reply</b>'
-        : cls.sentiment === 'unsubscribe'
-          ? '⛔ <b>Opt-out</b>'
-          : '💬 <b>New partner reply</b>';
+    const head = autoApprovedRateCard
+      ? '⚡ <b>Auto-sending rate card in 4 min</b>'
+      : needsHuman
+        ? '🚨 <b>Human reply needed</b>'
+        : fx.alert
+          ? '🟢 <b>Positive reply</b>'
+          : cls.sentiment === 'unsubscribe'
+            ? '⛔ <b>Opt-out</b>'
+            : '💬 <b>New partner reply</b>';
     const reasonLine = needsHuman && escalationReason ? `\n⚠️ <b>Why:</b> ${tgEscape(escalationReason)}` : '';
-    const draftLine = insertedDraft?.body ? `\n\n✍️ <b>AI Draft ready:</b>\n<i>${tgEscape(insertedDraft.body.slice(0, 350))}</i>` : '';
+    const draftLine = insertedDraft?.body ? `\n\n✍️ <b>${autoApprovedRateCard ? 'Queued reply (PDF attached):' : 'AI Draft ready:'}</b>\n<i>${tgEscape(insertedDraft.body.slice(0, 350))}</i>` : '';
     const buttons: any[] = [{ text: 'Open in app', url: appUrl(`prospect/${p.id}`) }];
-    if (insertedDraft?.id && !insertedDraft.lint?.errors?.length && !needsHuman) {
+    if (insertedDraft?.id && !insertedDraft.lint?.errors?.length && !needsHuman && !autoApprovedRateCard) {
       buttons.unshift({ text: '✅ Approve & Send Reply', data: `approve:${insertedDraft.id}` });
     }
+    const footer = autoApprovedRateCard
+      ? '\n\nNo action needed. Will send in ~4 min unless cancelled in the app.'
+      : cls.sentiment !== 'unsubscribe'
+        ? '\n\nAim to answer within 15 minutes.'
+        : '';
     await tgSend(
-      `${head} from <b>${tgEscape(p.agency_name)}</b>\n${tgEscape(fx.summary)}${reasonLine}\n\n💬 <i>"${tgEscape(core.stripQuoted(inbound.body || '').slice(0, 400))}"</i>${draftLine}${cls.sentiment !== 'unsubscribe' ? '\n\nAim to answer within 15 minutes.' : ''}`,
+      `${head} from <b>${tgEscape(p.agency_name)}</b>\n${tgEscape(fx.summary)}${reasonLine}\n\n💬 <i>"${tgEscape(core.stripQuoted(inbound.body || '').slice(0, 400))}"</i>${draftLine}${footer}`,
       [buttons],
     );
   }
@@ -1298,7 +1330,7 @@ export async function syncInbox(db: any, settings: any, now = new Date()) {
   const state: any = await getState(db, 'imap');
   let fetched: any = { messages: [] };
   try {
-    fetched = await fetchNewMessages(state.last_uid || null, 50, 'default');
+    fetched = await fetchNewMessages(state.last_uid || null, 8, 'default');
   } catch (e) {
     await setState(db, 'imap', { ...state, last_error: (e as Error).message, last_attempt_at: now.toISOString() });
     throw e;
@@ -1308,7 +1340,7 @@ export async function syncInbox(db: any, settings: any, now = new Date()) {
   if (env('EVENTS_IMAP_USER')) {
     try {
       const eventsState: any = await getState(db, 'imap_events');
-      const eventsFetched = await fetchNewMessages(eventsState?.last_uid || null, 50, 'events');
+      const eventsFetched = await fetchNewMessages(eventsState?.last_uid || null, 8, 'events');
       fetched.messages = [...(fetched.messages || []), ...(eventsFetched.messages || [])];
       if (eventsFetched.lastUid) {
         await setState(db, 'imap_events', { last_uid: eventsFetched.lastUid, last_check_at: now.toISOString() });
