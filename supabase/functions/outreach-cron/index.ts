@@ -1,7 +1,7 @@
 // Scheduled by pg_cron. Body: { "job": "all" | "dispatch" | "send" | "bus_send" | "tick" | "inbox" | "digest" | "research" }.
 // Each job is safe to run at any time: drafting is idempotent, sending only takes approved and due mail.
 import { handle, json, requireCronOrUser, loadSettings, setState } from '../_shared/server.ts';
-import { autoResearchPending, draftDueSteps, sendDue, syncInbox, sendDigest, checkUnansweredReplies, sendDueBusPartners, sendDueEvents, syncEventInbox } from '../_shared/jobs.ts';
+import { autoResearchPending, draftDueSteps, sendDue, syncInbox, sendDigest, checkUnansweredReplies, sendDueBusPartners, sendDueCarPartners, sendDueEvents, syncEventInbox } from '../_shared/jobs.ts';
 
 Deno.serve((req) => handle(req, async () => {
   const { db, actor } = await requireCronOrUser(req);
@@ -28,9 +28,10 @@ Deno.serve((req) => handle(req, async () => {
     ]));
   }
 
-  // 2. High-priority delivery: Wedding Planners & Bus Partners
+  // 2. High-priority delivery: Wedding Planners, Bus Partners, Car Partners (E/V/S), Event Planners
   if (job === 'all' || job === 'send' || job === 'dispatch') await run('send', () => sendDue(db, settings, now, { actor }));
   if (job === 'all' || job === 'bus_send' || job === 'dispatch') await run('bus_send', () => sendDueBusPartners(db, settings, now, { actor }));
+  if (job === 'all' || job === 'car_send' || job === 'dispatch') await run('car_send', () => sendDueCarPartners(db, settings, now, { actor }));
   if (job === 'all' || job === 'events_send' || job === 'dispatch') await run('events_send', () => sendDueEvents(db, settings, now, { actor }));
 
   // 3. Cadence progression & drafting (hourly on dispatch ticks to save egress)

@@ -701,6 +701,171 @@ function getEventWaveCetHour(planner: any, slotIndex: number, isDmitri: boolean)
   }
 }
 
+/**
+ * Automated E / V / S-Class car fleet outreach (direct NCC owners in public.car_partners).
+ * - Weekend sending enabled (Mon-Sun, 08:30-19:00 Europe/Rome).
+ * - Daily cap: 10 emails/day across intros and Day +3 follow-ups.
+ * - Max 1 email per 15-minute cron tick (natural spacing, zero burst risk).
+ */
+export async function sendDueCarPartners(db: any, settings: any, now = new Date(), { actor = 'cron', onlyCarId = null as string | null } = {}) {
+  if (settings?.kill_switch) return { sent: 0, skipped: 'kill_switch' };
+  if (!integrations().smtp) return { sent: 0, skipped: 'smtp_not_configured' };
+
+  const tz = settings?.timezone || 'Europe/Rome';
+  if (!onlyCarId) {
+    const lp = core.localParts(now, tz);
+    const mins = lp.hh * 60 + lp.mm;
+    if (mins < 8 * 60 + 30 || mins > 19 * 60) {
+      return { sent: 0, skipped: 'outside_window', local_time: `${String(lp.hh).padStart(2, '0')}:${String(lp.mm).padStart(2, '0')}` };
+    }
+  }
+
+  let query = db.from('car_partners').select('*');
+  if (onlyCarId) {
+    query = query.eq('id', onlyCarId);
+  } else {
+    query = query.in('outreach_stage', ['new', 't1_sent']);
+  }
+
+  const { data: candidates, error } = await query;
+  if (error || !candidates || !candidates.length) return { sent: 0, checked: 0 };
+
+  const DAILY_CAP = 10;
+  if (!onlyCarId) {
+    const todayKey = core.localDateKey(now, tz);
+    const { data: sentRows } = await db
+      .from('car_partners')
+      .select('id, sent_at, followup_sent_at')
+      .or('sent_at.not.is.null,followup_sent_at.not.is.null');
+    let sentToday = 0;
+    for (const r of sentRows || []) {
+      const t1Today = r.sent_at && core.localDateKey(new Date(r.sent_at), tz) === todayKey;
+      const fuToday = r.followup_sent_at && core.localDateKey(new Date(r.followup_sent_at), tz) === todayKey;
+      if (t1Today) sentToday++;
+      if (fuToday) sentToday++;
+    }
+    if (sentToday >= DAILY_CAP) {
+      return { sent: 0, skipped: 'daily_cap', sent_today: sentToday, cap: DAILY_CAP };
+    }
+  }
+
+  const FOLLOWUP_MS = 72 * 3600 * 1000;
+  const followups = candidates
+    .filter((c: any) =>
+      c.email &&
+      c.email_status !== 'invalid' &&
+      c.email_status !== 'bounced' &&
+      c.outreach_stage === 't1_sent' &&
+      !c.replied_at &&
+      !c.followup_sent_at &&
+      c.sent_at &&
+      (now.getTime() - new Date(c.sent_at).getTime()) >= FOLLOWUP_MS
+    )
+    .sort((a: any, b: any) => new Date(a.sent_at).getTime() - new Date(b.sent_at).getTime());
+
+  const intros = candidates
+    .filter((c: any) =>
+      c.email &&
+      c.email_status !== 'invalid' &&
+      c.email_status !== 'bounced' &&
+      c.outreach_stage === 'new'
+    )
+    .sort((a: any, b: any) => ((a.batch || 1) - (b.batch || 1)) || String(a.id).localeCompare(String(b.id)));
+
+  const target = onlyCarId ? candidates[0] : (followups[0] || intros[0]);
+  if (!target || !target.email) {
+    return { sent: 0, checked: candidates.length, skipped: 'none_due' };
+  }
+
+  const isFollowup = target.outreach_stage === 't1_sent' && !target.followup_sent_at && !target.replied_at;
+  const brand = String(target.name || '').replace(/\s*\([^)]*\)\s*/g, '').trim();
+  const greeting = brand ? `Buongiorno team ${brand},` : 'Buongiorno,';
+  const subject = isFollowup
+    ? 'Re: Collaborazione B2B 2027 (Mercedes E / V / S) Milano e Como'
+    : 'Collaborazione B2B 2027 (Mercedes E / V / S) Milano e Como';
+  const text = isFollowup
+    ? [
+        greeting,
+        '',
+        'riprendo il mio messaggio di qualche giorno fa: stiamo confermando i partner diretti 2027 su Milano, aeroporti e Lago di Como (Mercedes Classe E, V e S).',
+        '',
+        'Se siete interessati, vi basta rispondere con listino netto 2027 (IVA esclusa o inclusa), minimo ore di disposizione, anni/numero mezzi propri e supplementi fiere.',
+        '',
+        'Grazie,',
+        'Dmitri',
+        'Senior Transport Coordinator · DOROGO',
+        'dmitri@dorogo.eu · dorogo.eu',
+      ].join('\n')
+    : [
+        greeting,
+        '',
+        'sono Dmitri, Senior Transport Coordinator di DOROGO (NCC VIP tra Milano, aeroporti e Lago di Como).',
+        '',
+        'Cerchiamo partner diretti con flotta propria per collaborazioni B2B su Mercedes Classe E, V e S. Potete inviarci:',
+        '1. Listino netto 2027 (MXP/LIN/BGY, Milano, Como e disposizione), indicando se IVA 10% esclusa o inclusa;',
+        '2. Minimo ore per la disposizione;',
+        '3. Anni e numero di mezzi di proprietà per classe;',
+        '4. Supplementi per Fashion Week, Salone e GP Monza;',
+        '5. WhatsApp operativo.',
+        '',
+        'Grazie,',
+        'Dmitri',
+        'Senior Transport Coordinator · DOROGO',
+        'dmitri@dorogo.eu · dorogo.eu',
+      ].join('\n');
+
+  const fromEmail = env('OUTREACH_FROM_EMAIL') || settings?.sender?.email || 'dmitri@dorogo.eu';
+  const fromName = settings?.sender?.display_name || 'Dmitri | DOROGO';
+
+  try {
+    const mailOpts: any = {
+      fromName,
+      fromEmail,
+      replyTo: settings?.sender?.reply_to || fromEmail,
+      to: target.email,
+      subject,
+      text,
+      footerStyle: settings?.email_footer_style || 'wordmark',
+    };
+    if (isFollowup && target.message_id) {
+      mailOpts.inReplyTo = target.message_id;
+      mailOpts.references = [target.message_id];
+    }
+    const { messageId, raw } = await sendMail(mailOpts);
+    await appendToSent(raw, fromEmail).catch((e) => console.warn('car_partner appendToSent failed:', (e as Error).message));
+
+    const patch: Record<string, any> = isFollowup
+      ? { outreach_stage: 'followup_sent', followup_sent_at: now.toISOString(), message_id: messageId, updated_at: now.toISOString() }
+      : { outreach_stage: 't1_sent', sent_at: now.toISOString(), message_id: messageId, updated_at: now.toISOString() };
+
+    await db.from('car_partners').update(patch).eq('id', target.id);
+    await logEvent(db, isFollowup ? 'car_partner_followup_sent' : 'car_partner_t1_sent', {
+      partner_id: target.id,
+      name: target.name,
+      email: target.email,
+      batch: target.batch,
+      message_id: messageId,
+    }, null, actor);
+
+    return {
+      sent: 1,
+      checked: candidates.length,
+      stage: isFollowup ? 'followup_sent' : 't1_sent',
+      partner: { id: target.id, name: target.name, email: target.email, batch: target.batch },
+      message_id: messageId,
+    };
+  } catch (e) {
+    const errMsg = (e as Error).message;
+    await logEvent(db, 'car_partner_send_error', {
+      partner_id: target.id,
+      name: target.name,
+      email: target.email,
+      error: errMsg,
+    }, null, actor);
+    throw e;
+  }
+}
+
 export async function sendDueEvents(db: any, settings: any, now = new Date(), { actor = 'cron', onlyEventId = null as string | null } = {}) {
   const tz = settings?.timezone || 'Europe/Rome';
   const lp = core.localParts(now, tz);
@@ -1376,6 +1541,7 @@ export async function syncInbox(db: any, settings: any, now = new Date()) {
 
   const { prospects, touches, templates } = await loadAll(db);
   const { data: busPartners } = await db.from('bus_partners').select('*');
+  const { data: carPartners } = await db.from('car_partners').select('id, name, base_city, email, outreach_stage, replied_at, notes');
   const { data: eventPlanners } = await db.from('event_planners').select('*');
   const stripSubjectPrefix = (s = '') => String(s || '').replace(/^(\s*(re|fwd|fw|r|rif|ответ|на)\s*:\s*)+/i, '').trim().toLowerCase();
   const PUBLIC_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'me.com', 'mail.ru', 'yandex.ru', 'bk.ru']);
@@ -1448,6 +1614,27 @@ export async function syncInbox(db: any, settings: any, now = new Date()) {
               `Recipient: <code>${failed}</code>\n` +
               `Type: ${bounce.hard ? 'Hard bounce' : 'Soft bounce'}\n` +
               `Status: Moved back to To Review.`,
+            );
+            bounces++;
+            continue;
+          }
+
+          const cpBounce = (carPartners || []).find((cp: any) => cp.email && failed && cp.email.toLowerCase() === failed.toLowerCase());
+          if (cpBounce) {
+            const bounceNote = `Bounced (${now.toISOString().slice(0, 10)}): ${failed} rejected (${m.subject || 'Returned mail'}).`;
+            const updatedNotes = (cpBounce.notes || '').includes(failed) ? cpBounce.notes : ((cpBounce.notes ? cpBounce.notes + ' | ' : '') + bounceNote);
+            await db.from('car_partners').update({
+              outreach_stage: 'bounced',
+              email_status: 'bounced',
+              notes: updatedNotes,
+              updated_at: now.toISOString(),
+            }).eq('id', cpBounce.id);
+            await logEvent(db, 'car_partner_bounce', { partner_id: cpBounce.id, name: cpBounce.name, failed, subject: m.subject }, null, 'imap');
+            await tgSend(
+              `⚠️ <b>Car Partner Email Bounced</b>\n\n` +
+              `Operator: <b>${tgEscape(cpBounce.name)}</b>\n` +
+              `Recipient: <code>${failed}</code>\n` +
+              `Type: ${bounce.hard ? 'Hard bounce' : 'Soft bounce'}`,
             );
             bounces++;
             continue;
@@ -1582,6 +1769,38 @@ export async function syncInbox(db: any, settings: any, now = new Date()) {
           (parsed.pax_capacity ? `👥 <b>Fleet Pax:</b> ${tgEscape(parsed.pax_capacity)}\n` : '') +
           (parsed.whatsapp ? `📱 <b>Direct WA:</b> ${tgEscape(parsed.whatsapp)}\n` : '') +
           `Target: Save standby/hourly rates for Lake Como dispatch file.`,
+        );
+
+        stored++;
+        continue;
+      }
+
+      // Check E / V / S-Class Car Partner replies
+      const cpMatch = (carPartners || []).find((cp: any) => cp.email && m.from && cp.email.toLowerCase() === m.from.toLowerCase());
+      if (cpMatch) {
+        const replySnippet = (core.stripQuoted(m.text || '') || m.text || '').slice(0, 500);
+        await db.from('car_partners').update({
+          outreach_stage: 'replied',
+          replied_at: now.toISOString(),
+          last_reply_snippet: replySnippet,
+          updated_at: now.toISOString(),
+        }).eq('id', cpMatch.id);
+
+        await logEvent(db, 'car_partner_replied', {
+          partner_id: cpMatch.id,
+          name: cpMatch.name,
+          email: cpMatch.email,
+          from: m.from,
+          subject: m.subject,
+          snippet: replySnippet,
+        }, null, 'imap');
+
+        await tgSend(
+          `🚗 <b>Car Partner Replied!</b>\n\n` +
+          `Operator: <b>${tgEscape(cpMatch.name)}</b> (${tgEscape(cpMatch.base_city || 'Milano / Como')})\n` +
+          `From: <code>${tgEscape(m.from)}</code>\n` +
+          `Subject: <i>${tgEscape(m.subject)}</i>\n\n` +
+          `💬 <i>"${tgEscape(replySnippet)}"</i>`,
         );
 
         stored++;
