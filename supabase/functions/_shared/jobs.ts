@@ -105,11 +105,6 @@ export async function verifyWebsiteReachability(url: string): Promise<'active' |
 
 // ---------------- Drafting ----------------
 export async function draftDueSteps(db: any, settings: any, now = new Date()) {
-  if (!fetched.messages?.length) {
-    await setState(db, 'imap', { last_uid: fetched.lastUid || state.last_uid || null, last_sync_at: now.toISOString(), last_error: null, last_count: 0 });
-    return { fetched: 0, stored: 0, bounces: 0, skipped: 'no_new_messages' };
-  }
-
   const { prospects, touches, templates } = await loadAll(db);
   const by = group(touches);
   let created = 0;
