@@ -33,8 +33,10 @@ Deno.serve((req) => handle(req, async () => {
   if (job === 'all' || job === 'bus_send' || job === 'dispatch') await run('bus_send', () => sendDueBusPartners(db, settings, now, { actor }));
   if (job === 'all' || job === 'events_send' || job === 'dispatch') await run('events_send', () => sendDueEvents(db, settings, now, { actor }));
 
-  // 3. Cadence progression & drafting
-  if (job === 'all' || job === 'tick' || job === 'dispatch') await run('tick', () => draftDueSteps(db, settings, now));
+  // 3. Cadence progression & drafting (hourly on dispatch ticks to save egress)
+  if (job === 'all' || job === 'tick' || (job === 'dispatch' && now.getUTCMinutes() < 15)) {
+    await run('tick', () => draftDueSteps(db, settings, now));
+  }
   if (job === 'all' || job === 'checkup') await run('checkup', () => checkUnansweredReplies(db, settings, now));
   if (job === 'all' || job === 'digest') await run('digest', () => sendDigest(db, settings, now));
 

@@ -149,7 +149,7 @@ export function render(el) {
           <button class="btn sm ghost" data-act="health">Refresh status</button>
         </div>
         <details style="padding:0 18px 16px"><summary class="small muted">How to connect (one-time, by the project owner)</summary>
-          <pre class="mono" style="white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:8px;overflow-x:auto">supabase secrets set --project-ref qjarhdrrbjeeqbhfgmnp \\
+          <pre class="mono" style="white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:8px;overflow-x:auto">supabase secrets set --project-ref etxmkshezamqzzsjjrfe \\
   OUTREACH_SMTP_HOST=… OUTREACH_SMTP_PORT=465 OUTREACH_SMTP_USER=dmitri@dorogo.eu OUTREACH_SMTP_PASS=… \\
   OUTREACH_IMAP_HOST=… OUTREACH_IMAP_SENT_FOLDER=Sent \\
   GEMINI_API_KEY=… \\

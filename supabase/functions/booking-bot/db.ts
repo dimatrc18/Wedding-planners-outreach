@@ -14,7 +14,7 @@ export interface StoredDraft {
 }
 
 function getDbConfig() {
-  const url = Deno.env.get("SUPABASE_URL") || "https://qjarhdrrbjeeqbhfgmnp.supabase.co";
+  const url = Deno.env.get("SUPABASE_URL") || "https://etxmkshezamqzzsjjrfe.supabase.co";
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   return { url, key };
 }

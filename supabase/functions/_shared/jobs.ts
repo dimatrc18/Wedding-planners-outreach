@@ -105,6 +105,11 @@ export async function verifyWebsiteReachability(url: string): Promise<'active' |
 
 // ---------------- Drafting ----------------
 export async function draftDueSteps(db: any, settings: any, now = new Date()) {
+  if (!fetched.messages?.length) {
+    await setState(db, 'imap', { last_uid: fetched.lastUid || state.last_uid || null, last_sync_at: now.toISOString(), last_error: null, last_count: 0 });
+    return { fetched: 0, stored: 0, bounces: 0, skipped: 'no_new_messages' };
+  }
+
   const { prospects, touches, templates } = await loadAll(db);
   const by = group(touches);
   let created = 0;
@@ -240,6 +245,17 @@ export const sortDueTouchesWithMarketBalancer = core.sortDueTouchesWithMarketBal
 
 export async function sendDue(db: any, settings: any, now = new Date(), { onlyTouchId = null as string | null, actor = 'cron' } = {}) {
   if (!integrations().smtp) return { sent: 0, skipped: 'smtp_not_configured', results: [] };
+  if (!onlyTouchId) {
+    const { data: dueCheck } = await db
+      .from('touches')
+      .select('id')
+      .eq('direction', 'out')
+      .eq('state', 'approved')
+      .eq('channel', 'email')
+      .or(`scheduled_at.is.null,scheduled_at.lte.${now.toISOString()}`)
+      .limit(1);
+    if (!dueCheck?.length) return { sent: 0, skipped: 'none_due', results: [] };
+  }
   const { prospects, touches } = await loadAll(db);
   const pmap = new Map(prospects.map((p: any) => [p.id, p]));
   const firstSendAt = core.firstColdSend(touches);
@@ -962,6 +978,29 @@ Send over your team size and rough schedule and I will quote it, or forward this
  * Automatically cancels Touch 2 follow-ups on real replies, bounces, or unsubscribes.
  */
 export async function syncEventInbox(db: any, now = new Date()) {
+  const fetchedByAccount: Array<{ account: 'default' | 'events'; messages: any[] }> = [];
+  for (const account of ['default', 'events'] as const) {
+    const stateKey = `event_inbox_uid_${account}`;
+    const st = await getState(db, stateKey);
+    const lastUid = st?.last_uid || null;
+
+    let fetched: { messages: any[]; lastUid: number | null } = { messages: [], lastUid };
+    try {
+      fetched = await fetchNewMessages(lastUid, 20, account);
+    } catch (_) {
+      continue;
+    }
+
+    if (fetched.lastUid && fetched.lastUid !== lastUid) {
+      await setState(db, stateKey, { last_uid: fetched.lastUid, updated_at: now.toISOString() });
+    }
+    if (fetched.messages?.length) {
+      fetchedByAccount.push({ account, messages: fetched.messages });
+    }
+  }
+
+  if (!fetchedByAccount.length) return { checked: 0, matched: 0, skipped: 'no_new_messages' };
+
   const { data: planners } = await db
     .from('event_planners')
     .select('id, name, email, status, followup_sent_at, notes')
@@ -979,23 +1018,8 @@ export async function syncEventInbox(db: any, now = new Date()) {
   let bounces = 0;
   let unsubs = 0;
 
-  for (const account of ['default', 'events'] as const) {
-    const stateKey = `event_inbox_uid_${account}`;
-    const st = await getState(db, stateKey);
-    const lastUid = st?.last_uid || null;
-
-    let fetched: { messages: any[]; lastUid: number | null } = { messages: [], lastUid };
-    try {
-      fetched = await fetchNewMessages(lastUid, 20, account);
-    } catch (_) {
-      continue;
-    }
-
-    if (fetched.lastUid && fetched.lastUid !== lastUid) {
-      await setState(db, stateKey, { last_uid: fetched.lastUid, updated_at: now.toISOString() });
-    }
-
-    for (const msg of fetched.messages || []) {
+  for (const { messages } of fetchedByAccount) {
+    for (const msg of messages) {
       const fromEmail = String(msg.fromEmail || '').toLowerCase().trim();
       const subj = String(msg.subject || '');
       const text = String(msg.text || '');
@@ -1348,6 +1372,11 @@ export async function syncInbox(db: any, settings: any, now = new Date()) {
     } catch (err) {
       console.warn('Events IMAP sync warning:', (err as Error).message);
     }
+  }
+
+  if (!fetched.messages?.length) {
+    await setState(db, 'imap', { last_uid: fetched.lastUid || state.last_uid || null, last_sync_at: now.toISOString(), last_error: null, last_count: 0 });
+    return { fetched: 0, stored: 0, bounces: 0, skipped: 'no_new_messages' };
   }
 
   const { prospects, touches, templates } = await loadAll(db);
@@ -1906,22 +1935,29 @@ export async function fetchJinaSignals(rawUrl: string) {
 }
 
 export async function autoResearchPending(db: any, _settings: any, now = new Date()) {
-  const { data: allProspects, error } = await db.from('prospects').select('*');
+  const { data: researchingRows, error } = await db
+    .from('prospects')
+    .select('*')
+    .eq('status', 'researching')
+    .limit(25);
   if (error) return { researched: 0, promoted: 0, discovered: 0 };
-  const prospects = allProspects || [];
 
   const st: any = (await getState(db, 'auto_research')) || {};
   const checkedMap: Record<string, string> = st.checked || {};
   const DAY = 86400000;
 
-  // 1. Up to 10 researching leads per 10-min run (~15-20 Jina requests, right near the 20 RPM free cap = 1,440 leads/day)
-  const queue = prospects.filter((p: any) => {
-    if (p.status !== 'researching') return false;
+  // 1. Up to 10 researching leads per run
+  const queue = (researchingRows || []).filter((p: any) => {
     if (p.email && p.personalization_hook && (p.priority_score || 0) >= 65) return true;
     const last = checkedMap[p.id];
     if (last && now.getTime() - new Date(last).getTime() < DAY) return false;
     return !p.email || !p.personalization_hook;
   }).slice(0, 10);
+
+  const { data: slimProspects } = await db
+    .from('prospects')
+    .select('id, agency_name, website, email, market, segment');
+  const prospects = slimProspects || [];
 
   let researched = 0;
   let promoted = 0;

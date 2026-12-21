@@ -446,7 +446,7 @@ const htmlEsc = (s = '') =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-export const EMAIL_ASSETS_BASE = 'https://qjarhdrrbjeeqbhfgmnp.supabase.co/storage/v1/object/public/email-assets';
+export const EMAIL_ASSETS_BASE = 'https://etxmkshezamqzzsjjrfe.supabase.co/storage/v1/object/public/email-assets';
 
 // Strip trailing or embedded plain-text signature blocks or sign-offs
 export function stripSignOff(raw = '') {
