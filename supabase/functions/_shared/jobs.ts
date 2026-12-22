@@ -772,7 +772,40 @@ export async function sendDueCarPartners(db: any, settings: any, now = new Date(
     )
     .sort((a: any, b: any) => ((a.batch || 1) - (b.batch || 1)) || String(a.id).localeCompare(String(b.id)));
 
-  const target = onlyCarId ? candidates[0] : (followups[0] || intros[0]);
+  const queue = onlyCarId ? candidates.slice(0, 1) : [...followups, ...intros];
+  let target: any = null;
+  let verifiedStatus: string | null = null;
+
+  for (const cand of queue) {
+    if (!cand || !cand.email) continue;
+    if (cand.email_status === 'verified' || cand.email_status === 'catch_all') {
+      target = cand;
+      verifiedStatus = cand.email_status;
+      break;
+    }
+    const ver = await verifyEmailUnified(cand.email, { db });
+    if (ver.resultcode === 6 || ver.resultcode === 5 || ver.status === 'invalid') {
+      const badNote = `Invalid email (${now.toISOString().slice(0, 10)}): ${cand.email} failed pre-send check.`;
+      const updatedNotes = (cand.notes || '').includes(cand.email) ? cand.notes : ((cand.notes ? cand.notes + ' | ' : '') + badNote);
+      await db.from('car_partners').update({
+        outreach_stage: 'bounced',
+        email_status: 'invalid',
+        notes: updatedNotes,
+        updated_at: now.toISOString(),
+      }).eq('id', cand.id);
+      await logEvent(db, 'car_partner_invalid_email', {
+        partner_id: cand.id,
+        name: cand.name,
+        email: cand.email,
+        ver,
+      }, null, actor);
+      continue;
+    }
+    target = cand;
+    verifiedStatus = ver.resultcode === 1 ? 'verified' : (ver.resultcode === 2 ? 'catch_all' : 'mx_ok');
+    break;
+  }
+
   if (!target || !target.email) {
     return { sent: 0, checked: candidates.length, skipped: 'none_due' };
   }
@@ -835,8 +868,8 @@ export async function sendDueCarPartners(db: any, settings: any, now = new Date(
     await appendToSent(raw, fromEmail).catch((e) => console.warn('car_partner appendToSent failed:', (e as Error).message));
 
     const patch: Record<string, any> = isFollowup
-      ? { outreach_stage: 'followup_sent', followup_sent_at: now.toISOString(), message_id: messageId, updated_at: now.toISOString() }
-      : { outreach_stage: 't1_sent', sent_at: now.toISOString(), message_id: messageId, updated_at: now.toISOString() };
+      ? { outreach_stage: 'followup_sent', followup_sent_at: now.toISOString(), message_id: messageId, email_status: verifiedStatus || target.email_status, updated_at: now.toISOString() }
+      : { outreach_stage: 't1_sent', sent_at: now.toISOString(), message_id: messageId, email_status: verifiedStatus || target.email_status, updated_at: now.toISOString() };
 
     await db.from('car_partners').update(patch).eq('id', target.id);
     await logEvent(db, isFollowup ? 'car_partner_followup_sent' : 'car_partner_t1_sent', {
