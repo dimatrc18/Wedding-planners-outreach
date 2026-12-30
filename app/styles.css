@@ -280,7 +280,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   /* Sticky iOS Frosted Top Bar */
   .mobile-topbar {
     display: grid;
-    grid-template-columns: 72px minmax(0, 1fr) 44px;
+    grid-template-columns: 72px minmax(0, 1fr) 72px;
     align-items: center;
     gap: 4px;
     position: fixed;
@@ -366,16 +366,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-height: 46px;
+    min-height: 50px;
     font-size: 10.5px;
     font-weight: 500;
     color: var(--ink-3);
-    padding: 4px 2px;
+    padding: 5px 2px;
     border-radius: 10px;
     position: relative;
     text-decoration: none;
     cursor: pointer;
     transition: color .12s, transform 100ms ease-out;
+  }
+  .tabbar a > span:not(.dot),
+  .tabbar button > span:not(.dot) {
+    display: block;
+    line-height: 1.15;
   }
   .tabbar a:active,
   .tabbar button:active { transform: scale(0.93); }
@@ -2013,6 +2018,44 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--surf
     padding: 0 28px 0 10px !important;
     font-size: 14px !important;
     text-overflow: ellipsis;
+  }
+
+  /* Make every KPI card label, badge, and subtitle 100% readable (zero clipped text) */
+  .sail-stat-cell {
+    padding: 12px !important;
+    overflow: visible !important;
+  }
+  .sail-stat-label {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 6px;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    line-height: 1.25;
+  }
+  .sail-stat-label .sail-pill,
+  .sail-stat-label span {
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .sail-stat-sub,
+  .sail-stat-meta {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+  .sail-rate-route {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  .sail-pill {
+    max-width: 100%;
   }
 }
 

@@ -241,7 +241,7 @@ function shell() {
     <header class="mobile-topbar" aria-label="Top navigation">
       <div class="mobile-topbar-left" id="mobile-topbar-left"></div>
       <div class="mobile-topbar-title" id="mobile-topbar-title">${esc(ROUTES[r.name]?.label || 'DOROGO')}</div>
-      <button type="button" class="mobile-menu-btn" data-act="open-more-sheet" aria-label="Open menu">${icon('menu', 20)}</button>
+      <div class="mobile-topbar-right" aria-hidden="true"></div>
     </header>
     <nav class="rail" aria-label="Main">
       <div class="brand">
