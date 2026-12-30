@@ -517,37 +517,124 @@ button, input, select, textarea { font: inherit; color: inherit; }
     gap: 10px;
   }
 
+  /* Native iOS grouped background & crisp white card separation */
+  body { background: #F2F2F7; }
+
+  /* Clean Mobile Page Header & Scrollable Action Pills */
+  .sail-header { gap: 10px; margin-bottom: 12px; }
+  .sail-header h1 { font-size: 24px; line-height: 1.15; letter-spacing: -0.02em; }
+  .sail-eyebrow { font-size: 10.5px; margin-bottom: 2px; }
+  .sail-subtitle { font-size: 12.5px; line-height: 1.35; }
+  .sail-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 0 4px;
+  }
+  .sail-actions::-webkit-scrollbar { display: none; }
+  .sail-actions > * { flex: 0 0 auto; }
+
   /* Touch-friendly Buttons & Controls */
   .btn, .sail-btn { min-height: 38px; transition: transform 100ms ease-out; }
   .btn.xs, .sail-btn.xs { min-height: 32px; }
   .btn:active, .sail-btn:active, .icon-btn:active { transform: scale(0.97); }
   .icon-btn { min-width: 38px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; }
 
-  /* Responsive KPI Strip & Scrollable Filter Bars */
-  .sail-stat-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Responsive KPI Cards (overrides inline 6-col grid in bus_partners.js) */
+  .sail-stat-strip,
+  .sail-stat-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
   }
   .sail-stat-cell {
-    padding: 12px 14px;
-    border-right: 1px solid var(--sail-line-soft);
-    border-bottom: 1px solid var(--sail-line-soft);
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 16, 15, 0.06) !important;
+    border-radius: 14px;
+    padding: 12px 14px !important;
+    box-shadow: 0 1px 2px rgba(10, 37, 64, 0.04);
+    min-width: 0;
+    gap: 3px;
   }
-  .sail-stat-cell:nth-child(2n) { border-right: none; }
-  .sail-stat-val { font-size: 19px; }
+  .sail-stat-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #6E6E73;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sail-stat-val {
+    font-size: 24px !important;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+  .sail-stat-sub,
+  .sail-stat-meta {
+    font-size: 11.5px;
+    color: #6E6E73;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
 
+  /* Native iOS Pill Filter Tabs */
   .sail-tabs-bar {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    padding: 8px 12px 10px !important;
+    background: transparent !important;
+    border-bottom: none !important;
+    padding: 2px 0 8px !important;
   }
   .sail-tabs {
     width: 100%;
-    gap: 14px;
+    gap: 6px;
+    padding: 2px 0;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
   .sail-tabs::-webkit-scrollbar { display: none; }
+  .sail-tab {
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 16, 15, 0.08);
+    border-bottom: 1px solid rgba(14, 16, 15, 0.08);
+    border-radius: 99px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    flex: 0 0 auto;
+  }
+  .sail-tab.active {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+  .sail-tab.active .sail-tab-count {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+  }
+
+  /* Native iOS Cards & Zero Horizontal Leak */
+  .sail-card, .card {
+    border-radius: 14px;
+    border-color: rgba(14, 16, 15, 0.07);
+    box-shadow: 0 1px 3px rgba(10, 37, 64, 0.04);
+  }
+  .sail-table th, .sail-table td { min-width: 0 !important; }
+  .path-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
   .sail-seg {
     max-width: 100%;
     overflow-x: auto;
@@ -558,6 +645,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .sail-filter-bar {
     padding: 10px 12px !important;
     gap: 10px !important;
+  }
+  .sail-filter-bar input,
+  .sail-filter-bar select {
+    min-width: 0;
+    max-width: 100%;
   }
   #ledger-search {
     width: 100% !important;
@@ -1390,6 +1482,10 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--surf
   .sail-calc-veh-grid { grid-template-columns: minmax(0, 1fr); }
   .sail-card-head { padding: 12px 14px; }
   .sail-calc-summary-card { padding: 12px; }
+  .sail-page [style*="minmax(360px"],
+  .sail-page [style*="minmax(320px"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 
 /* Semantic Stripe Pills */
