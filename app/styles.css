@@ -1930,6 +1930,98 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--surf
   100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
 }
 
+/* Final Mobile Cascade Overrides (placed last so all .sail-* desktop defaults are beaten cleanly) */
+@media (max-width: 860px) {
+  .sail-card { overflow: hidden; }
+  .sail-tabs-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    background: transparent;
+    border-bottom: none;
+    padding: 8px 12px 10px;
+  }
+  .sail-tabs-bar > .row {
+    width: 100%;
+    padding-bottom: 0 !important;
+  }
+  #ledger-search {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 40px !important;
+  }
+  .sail-tabs {
+    display: flex;
+    width: 100%;
+    gap: 6px;
+    padding: 2px 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .sail-tabs::-webkit-scrollbar { display: none; }
+  .sail-tab {
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 16, 15, 0.10);
+    border-bottom: 1px solid rgba(14, 16, 15, 0.10);
+    border-radius: 99px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+    flex: 0 0 auto;
+  }
+  .sail-tab:hover { color: var(--ink); }
+  .sail-tab.active {
+    background: #0E100F;
+    color: #FFFFFF;
+    border-color: #0E100F;
+    border-bottom-color: #0E100F;
+  }
+  .sail-tab.active .sail-tab-count {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+  }
+  .sail-filter-bar {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .sail-filter-bar > div {
+    width: 100%;
+    min-width: 0;
+  }
+  .sail-seg {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 3px;
+  }
+  .sail-seg::-webkit-scrollbar { display: none; }
+  .sail-seg button {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #ledger-size-select,
+  .sail-filter-bar select {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 40px !important;
+    padding: 0 28px 0 10px !important;
+    font-size: 14px !important;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 768px) {
+  .sail-order-col-cell {
+    display: none !important;
+  }
+}
+
 
 
 

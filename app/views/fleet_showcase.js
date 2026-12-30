@@ -2310,13 +2310,13 @@ export async function render(el) {
       const headerHtml = `
         <tr class="sail-group-header-row">
           <td colspan="7">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 0">
-              <div style="display:flex;align-items:center;gap:7px">
-                <span class="sail-pill info" style="font-size:10px;padding:1px 6px"><strong>${data.group.shortLabel}</strong></span>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:2px 0">
+              <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px 7px;min-width:0">
+                <span class="sail-pill info" style="font-size:10px;padding:1px 6px;flex-shrink:0"><strong>${data.group.shortLabel}</strong></span>
                 <span style="font-weight:700;color:var(--sail-ink);font-size:12px">${esc(data.group.label)}</span>
                 <span style="font-weight:400;color:var(--sail-muted);font-size:11px">· ${esc(data.group.desc)}</span>
               </div>
-              <span style="font-weight:600;color:var(--sail-muted);font-size:11px">${data.rows.length} vehicle${data.rows.length === 1 ? '' : 's'}</span>
+              <span style="font-weight:600;color:var(--sail-muted);font-size:11px;white-space:nowrap;flex-shrink:0">${data.rows.length} vehicle${data.rows.length === 1 ? '' : 's'}</span>
             </div>
           </td>
         </tr>
@@ -2722,7 +2722,7 @@ export function renderLedgerRow(row, idx = 0) {
 
   return `
     <tr class="${isActiveInCalc ? 'sail-table-row-active' : ''} ${(isPending || isExcluded) ? 'sail-row-pending' : ''}" style="${rowStyle}">
-      <td style="text-align:center;font-weight:600;color:${(isPending || isExcluded) ? '#94A3B8' : 'var(--sail-muted)'};font-size:12px;vertical-align:top;padding-top:12px;font-variant-numeric:tabular-nums">
+      <td class="sail-order-col-cell" style="text-align:center;font-weight:600;color:${(isPending || isExcluded) ? '#94A3B8' : 'var(--sail-muted)'};font-size:12px;vertical-align:top;padding-top:12px;font-variant-numeric:tabular-nums">
         <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
           <span>${idx + 1}</span>
           <select data-review-flag="${attr(row.id)}" title="Highlight this vehicle to check later" style="width:42px;height:20px;font-size:10px;padding:0 2px;border-radius:4px;border:1px solid ${flagInfo ? flagInfo.border : '#CBD5E1'};background:${flagInfo ? flagInfo.pillBg : '#FFFFFF'};color:${flagInfo ? flagInfo.pillColor : '#64748B'};cursor:pointer">
