@@ -656,6 +656,25 @@ button, input, select, textarea { font: inherit; color: inherit; }
     max-width: 100% !important;
     height: 38px !important;
   }
+
+  /* Global anti-clipping: prevent grid/flex children and long <select> options from overflowing screen width */
+  .main, .main > *, .sail-page, .sail-page > *, .sail-card, .sail-card > *,
+  .fleet-calc-grid, .fleet-calc-grid > *, .fleet-grid-2 > *, .fleet-grid-3 > *, .fleet-grid-4 > *,
+  .card, .card > *, .stack > *, .row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .main select,
+  .main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .main textarea {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+    text-overflow: ellipsis;
+  }
+  .main input[type="range"] { min-width: 0; max-width: 100%; }
+  .sail-card-head > *,
+  .sail-calc-summary-card > * { min-width: 0; max-width: 100%; }
 }
 
 /* ---------- Controls ---------- */

@@ -3027,8 +3027,8 @@ function renderPriceCalculatorCard() {
               <span style="font-size:11px;color:var(--sail-muted)">Pick any vehicle or auto-match from table</span>
             </div>
 
-            <div style="display:flex;gap:8px;align-items:center">
-              <select id="calc-specific-veh" class="sail-calc-input" style="font-weight:600;color:var(--sail-ink);flex:1">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <select id="calc-specific-veh" class="sail-calc-input" style="font-weight:600;color:var(--sail-ink);flex:1 1 200px;min-width:0">
                 <option value="auto" ${!calcState.vehicleId ? 'selected' : ''}>⚡ Auto-match by filters below</option>
                 <optgroup label="✨ Luxury VIP Vehicles">
                   ${allRows.filter((r) => !r.excludedFromPricing && r.tier === 'luxury').map((r) => `
