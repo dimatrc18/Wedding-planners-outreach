@@ -89,101 +89,6 @@ let current = null;
 let cleanup = null;
 let pending = false;
 
-const MOBILE_TABS = [
-  { k: 'today', label: 'Today', icon: 'today' },
-  { k: 'pipeline', label: 'Pipeline', icon: 'board' },
-  { k: 'fleet_showcase', label: 'Rates', icon: 'sparkle' },
-  { k: 'bus_partners', label: 'Fleet', icon: 'partners' },
-];
-const MOBILE_TAB_KEYS = new Set(MOBILE_TABS.map((t) => t.k));
-const BACK_FALLBACK = {
-  prospect: 'pipeline',
-  add: 'today',
-  coverage: 'partners',
-  templates: 'today',
-  analytics: 'today',
-  event_templates: 'event_partners',
-  event_outbox: 'event_partners',
-  visibility: 'tools',
-};
-const SHORT_TITLES = {
-  today: 'Today',
-  pipeline: 'Pipeline',
-  analytics: 'Analytics',
-  visibility: 'AI Visibility',
-  fleet_showcase: 'Rate Ledger',
-  partners: 'Partners',
-  coverage: 'Coverage',
-  templates: 'Templates',
-  settings: 'Settings',
-  bus_partners: 'Fleet Partners',
-  event_partners: 'Exhibitors',
-  event_templates: 'Fair Rates',
-  event_outbox: 'Event Outbox',
-  tools: 'AI Tools',
-  add: 'Add Prospects',
-  prospect: 'Prospect',
-};
-
-let mSheetOpen = false;
-let mSheetEscBound = false;
-
-function setMobileSheet(open) {
-  mSheetOpen = Boolean(open);
-  const sheet = document.getElementById('m-sheet');
-  const backdrop = document.getElementById('m-sheet-backdrop');
-  if (!sheet || !backdrop) return;
-  sheet.style.transition = '';
-  sheet.style.transform = '';
-  sheet.classList.toggle('is-open', mSheetOpen);
-  backdrop.classList.toggle('is-open', mSheetOpen);
-  sheet.setAttribute('aria-hidden', String(!mSheetOpen));
-  backdrop.setAttribute('aria-hidden', String(!mSheetOpen));
-  document.body.classList.toggle('m-sheet-locked', mSheetOpen);
-  document.querySelectorAll('.tabbar-more').forEach((btn) => btn.setAttribute('aria-expanded', String(mSheetOpen)));
-}
-
-function updateBadges() {
-  const n = badgeCount();
-  const busN = busBadgeCount();
-  const evN = eventBadgeCount();
-  document.querySelectorAll('.nav-link .count, .tabbar .dot, .rail-section-btn .count, .m-sheet-item .count').forEach((el) => el.remove());
-  if (n) {
-    document.querySelector('.nav-link[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="count">${n}</span>`);
-    document.querySelector('.rail-section-btn[data-rail-section="wedding"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count">${n}</span>`);
-    document.querySelector('.tabbar a[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="dot">${n}</span>`);
-    document.querySelector('.m-sheet-item[href="#today"] .m-sheet-item-meta')?.insertAdjacentHTML('afterbegin', `<span class="count">${n}</span>`);
-  }
-  if (busN) {
-    document.querySelector('.rail-section-btn[data-rail-section="bus"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count ok">${busN}</span>`);
-    document.querySelector('.tabbar a[href="#bus_partners"]')?.insertAdjacentHTML('beforeend', `<span class="dot ok">${busN}</span>`);
-    document.querySelector('.m-sheet-item[href="#bus_partners"] .m-sheet-item-meta')?.insertAdjacentHTML('afterbegin', `<span class="count ok">${busN}</span>`);
-  }
-  if (evN) {
-    document.querySelector('.rail-section-btn[data-rail-section="events"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count info">${evN}</span>`);
-    document.querySelector('.tabbar-more')?.insertAdjacentHTML('beforeend', `<span class="dot info">${evN}</span>`);
-    document.querySelector('.m-sheet-item[href="#event_partners"] .m-sheet-item-meta')?.insertAdjacentHTML('afterbegin', `<span class="count info">${evN}</span>`);
-  }
-}
-
-function updateMobileChrome(r) {
-  const topbarTitle = document.getElementById('m-topbar-title');
-  const backBtn = document.getElementById('m-topbar-back');
-  const brandMark = document.getElementById('m-topbar-brand');
-  const label = SHORT_TITLES[r.name] || ROUTES[r.name]?.label || 'DOROGO';
-  if (topbarTitle) topbarTitle.textContent = label;
-  const fallback = BACK_FALLBACK[r.name];
-  if (backBtn && brandMark) {
-    backBtn.hidden = !fallback;
-    brandMark.hidden = Boolean(fallback);
-    if (fallback) backBtn.dataset.backTo = fallback;
-  }
-  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${r.name}`));
-  const moreBtn = document.querySelector('.tabbar-more');
-  if (moreBtn) moreBtn.classList.toggle('active', !MOBILE_TAB_KEYS.has(r.name));
-  document.querySelectorAll('.m-sheet-item').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${r.name}`));
-}
-
 function parseHash() {
   const h = location.hash.replace(/^#/, '').replace(/^demo&?/, '');
   const [name, ...rest] = h.split('/');
@@ -206,13 +111,138 @@ function eventBadgeCount() {
   return (S.eventPartners || []).filter((b) => b.status === 'WANT_TO_CONTACT').length;
 }
 
+const PRIMARY_MOBILE_TABS = new Set(['today', 'bus_partners', 'fleet_showcase', 'pipeline']);
+const MOBILE_BACK_ROUTES = new Map([
+  ['prospect', 'pipeline'],
+  ['add', 'today'],
+  ['settings', 'today'],
+  ['templates', 'today'],
+  ['analytics', 'today'],
+  ['coverage', 'partners'],
+  ['visibility', 'tools'],
+  ['event_templates', 'event_partners'],
+  ['event_outbox', 'event_partners'],
+]);
+
+function mobileSheetHtml(r, n, busN, evN) {
+  const rowLink = (href, key, ic, label, badge = '', badgeCls = '') => `
+    <a class="msheet-row ${r.name === key ? 'active' : ''}" href="${href}" data-msheet-close>
+      <span class="msheet-ico">${icon(ic, 18)}</span>
+      <span class="msheet-label">${esc(label)}</span>
+      ${badge ? `<span class="count ${badgeCls}">${badge}</span>` : ''}
+      <span class="msheet-chev">${icon('chevron_right', 15)}</span>
+    </a>`;
+
+  return `
+    <div class="mobile-sheet-backdrop" id="mobile-sheet-backdrop" aria-hidden="true">
+      <div class="mobile-sheet" id="mobile-sheet" role="dialog" aria-modal="true" aria-label="Navigation menu">
+        <div class="mobile-sheet-handle-wrap" id="mobile-sheet-handle">
+          <div class="mobile-sheet-handle"></div>
+        </div>
+        <div class="mobile-sheet-head">
+          <span class="mobile-sheet-title">DOROGO Menu</span>
+          <button type="button" class="icon-btn" data-msheet-close aria-label="Close menu">${icon('x', 18)}</button>
+        </div>
+        <div class="mobile-sheet-scroll">
+          <div class="msheet-group-label">Fleet &amp; Rates</div>
+          <div class="msheet-group">
+            ${rowLink('#bus_partners', 'bus_partners', 'partners', 'Fleet Partners', busN || '', 'ok')}
+            ${rowLink('#fleet_showcase', 'fleet_showcase', 'board', 'Rate Ledger & Calculator')}
+          </div>
+
+          <div class="msheet-group-label">Weddings</div>
+          <div class="msheet-group">
+            ${rowLink('#today', 'today', 'today', 'Today', n || '')}
+            ${rowLink('#pipeline', 'pipeline', 'board', 'Pipeline')}
+            ${rowLink('#analytics', 'analytics', 'chart', 'Analytics')}
+            ${rowLink('#partners', 'partners', 'partners', 'Partners')}
+            ${rowLink('#coverage', 'coverage', 'map', 'Coverage')}
+            ${rowLink('#templates', 'templates', 'template', 'Sequence & templates')}
+            ${rowLink('#add', 'add', 'plus', 'Add prospects')}
+            ${rowLink('#settings', 'settings', 'settings', 'Settings')}
+          </div>
+
+          <div class="msheet-group-label">Home &amp; Fairs</div>
+          <div class="msheet-group">
+            ${rowLink('#event_partners', 'event_partners', 'partners', 'Foreign Exhibiting Teams', evN || '', 'info')}
+            ${rowLink('#event_templates', 'event_templates', 'template', 'Fair Sequences & Rates')}
+            ${rowLink('#event_outbox', 'event_outbox', 'send', 'Event Outbox & Dispatcher')}
+          </div>
+
+          <div class="msheet-group-label">Creative &amp; AI Tools</div>
+          <div class="msheet-group">
+            ${rowLink('#tools', 'tools', 'sparkle', 'AI Watermark Cleaner')}
+            ${rowLink('#visibility', 'visibility', 'radar', 'AI Search Visibility')}
+          </div>
+
+          <div class="msheet-account">
+            <span class="tiny faint">${esc(S.user?.email || '')}</span>
+            ${isDemo() ? '<button class="btn sm" data-act="leave-demo">Leave demo</button>' : '<button class="btn sm ghost" data-act="sign-out">Sign out</button>'}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function updateMobileChrome(r, n, busN) {
+  const route = ROUTES[r.name];
+  const titleEl = document.getElementById('mobile-topbar-title');
+  if (titleEl) titleEl.textContent = route ? route.label : 'DOROGO';
+
+  const leftEl = document.getElementById('mobile-topbar-left');
+  if (leftEl) {
+    const backTarget = MOBILE_BACK_ROUTES.get(r.name);
+    if (backTarget) {
+      leftEl.innerHTML = `<button type="button" class="mobile-back-btn" data-act="mobile-back" data-back="${backTarget}" aria-label="Back">${icon('chevron_right', 20)}<span>Back</span></button>`;
+      leftEl.querySelector('[data-act="mobile-back"]')?.addEventListener('click', (e) => {
+        const fallback = e.currentTarget.dataset.back || 'today';
+        if (history.length > 1) history.back();
+        else location.hash = `#${fallback}`;
+      });
+    } else {
+      leftEl.innerHTML = `<a href="#today" class="mobile-brand-mark" aria-label="DOROGO Home">D</a>`;
+    }
+  }
+
+  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${r.name}`));
+  const moreBtn = document.getElementById('tabbar-more-btn');
+  if (moreBtn) moreBtn.classList.toggle('active', !PRIMARY_MOBILE_TABS.has(r.name));
+
+  document.querySelectorAll('.tabbar .dot').forEach((el) => el.remove());
+  if (n) {
+    document.querySelector('.tabbar a[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="dot">${n}</span>`);
+  }
+  if (busN) {
+    document.querySelector('.tabbar a[href="#bus_partners"]')?.insertAdjacentHTML('beforeend', `<span class="dot ok">${busN}</span>`);
+  }
+
+  document.querySelectorAll('.msheet-row').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${r.name}`));
+}
+
+function setMobileSheetOpen(open) {
+  const backdrop = document.getElementById('mobile-sheet-backdrop');
+  const sheet = document.getElementById('mobile-sheet');
+  if (!backdrop || !sheet) return;
+  backdrop.classList.toggle('is-open', open);
+  backdrop.setAttribute('aria-hidden', String(!open));
+  document.body.classList.toggle('mobile-sheet-open', open);
+  if (open) sheet.style.transform = '';
+}
+
 function shell() {
   const root = document.getElementById('root');
   const n = badgeCount();
+  const busN = busBadgeCount();
+  const evN = eventBadgeCount();
   const r = parseHash();
   const isTools = r.name === 'tools' || r.name === 'visibility';
   const secState = getSectionState();
   root.innerHTML = `<div class="app">
+    <header class="mobile-topbar" aria-label="Top navigation">
+      <div class="mobile-topbar-left" id="mobile-topbar-left"></div>
+      <div class="mobile-topbar-title" id="mobile-topbar-title">${esc(ROUTES[r.name]?.label || 'DOROGO')}</div>
+      <button type="button" class="mobile-menu-btn" data-act="open-more-sheet" aria-label="Open menu">${icon('menu', 20)}</button>
+    </header>
     <nav class="rail" aria-label="Main">
       <div class="brand">
         <div class="mark">DOROGO</div>
@@ -239,8 +269,8 @@ function shell() {
                 <span class="rail-section-title">${esc(sec.label)}</span>
                 <span class="rail-section-meta">
                   ${sec.id === 'wedding' && n ? `<span class="count">${n}</span>` : ''}
-                  ${sec.id === 'bus' && busBadgeCount() ? `<span class="count ok">${busBadgeCount()}</span>` : ''}
-                  ${sec.id === 'events' && eventBadgeCount() ? `<span class="count info">${eventBadgeCount()}</span>` : ''}
+                  ${sec.id === 'bus' && busN ? `<span class="count ok">${busN}</span>` : ''}
+                  ${sec.id === 'events' && evN ? `<span class="count info">${evN}</span>` : ''}
                   <span class="rail-section-chevron">${icon('chevron_right', 13)}</span>
                 </span>
               </button>
@@ -263,66 +293,15 @@ function shell() {
         ${isDemo() ? '<button class="btn sm" data-act="leave-demo">Leave demo</button>' : '<button class="btn sm ghost" data-act="sign-out">Sign out</button>'}
       </div>
     </nav>
-    <header class="m-topbar" id="m-topbar" aria-label="Mobile header">
-      <div class="m-topbar-left">
-        <button type="button" class="m-topbar-back" id="m-topbar-back" data-act="m-back" aria-label="Back" hidden>${icon('chevron_right', 20)}<span>Back</span></button>
-        <a href="#today" class="m-topbar-brand" id="m-topbar-brand" aria-label="DOROGO home">DOROGO</a>
-      </div>
-      <div class="m-topbar-title" id="m-topbar-title">${esc(SHORT_TITLES[r.name] || 'Today')}</div>
-      <div class="m-topbar-right">
-        <button type="button" class="m-topbar-menu" data-act="m-sheet-open" aria-label="Open menu">${icon('menu', 20)}</button>
-      </div>
-    </header>
     <main class="main" id="view" tabindex="-1"></main>
     <nav class="tabbar" aria-label="Main">
-      ${MOBILE_TABS.map((tab) => `<a href="#${tab.k}" class="${r.name === tab.k ? 'active' : ''}">${icon(tab.icon, 21)}<span>${esc(tab.label)}</span></a>`).join('')}
-      <button type="button" class="tabbar-more ${!MOBILE_TAB_KEYS.has(r.name) ? 'active' : ''}" data-act="m-sheet-open" aria-haspopup="dialog" aria-controls="m-sheet" aria-expanded="false">${icon('menu', 21)}<span>More</span></button>
+      <a href="#today" class="${r.name === 'today' ? 'active' : ''}">${icon('today', 21)}<span>Today</span>${n ? `<span class="dot">${n}</span>` : ''}</a>
+      <a href="#bus_partners" class="${r.name === 'bus_partners' ? 'active' : ''}">${icon('partners', 21)}<span>Fleet</span>${busN ? `<span class="dot ok">${busN}</span>` : ''}</a>
+      <a href="#fleet_showcase" class="${r.name === 'fleet_showcase' ? 'active' : ''}">${icon('board', 21)}<span>Rates</span></a>
+      <a href="#pipeline" class="${r.name === 'pipeline' ? 'active' : ''}">${icon('flow', 21)}<span>Pipeline</span></a>
+      <button type="button" id="tabbar-more-btn" class="${!PRIMARY_MOBILE_TABS.has(r.name) ? 'active' : ''}" data-act="open-more-sheet" aria-label="More pages">${icon('menu', 21)}<span>More</span></button>
     </nav>
-    <div class="m-sheet-backdrop" id="m-sheet-backdrop" aria-hidden="true"></div>
-    <aside class="m-sheet" id="m-sheet" role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
-      <div class="m-sheet-handle" id="m-sheet-handle">
-        <span class="m-sheet-grabber" aria-hidden="true"></span>
-        <div class="m-sheet-head">
-          <h2>Menu</h2>
-          <button type="button" class="icon-btn m-sheet-close" data-act="m-sheet-close" aria-label="Close menu">${icon('x', 19)}</button>
-        </div>
-      </div>
-      <div class="m-sheet-scroll">
-        ${SECTIONS.map((sec) => `
-          <div class="m-sheet-group">
-            <div class="m-sheet-group-label">${esc(sec.label)}</div>
-            <div class="m-sheet-card">
-              ${sec.items.map((it) => `
-                <a class="m-sheet-item ${r.name === it.key ? 'active' : ''}" href="#${it.key}">
-                  <span class="m-sheet-item-ico">${icon(it.icon, 18)}</span>
-                  <span class="m-sheet-item-label">${esc(it.label)}</span>
-                  <span class="m-sheet-item-meta">${icon('chevron_right', 15)}</span>
-                </a>
-              `).join('')}
-            </div>
-          </div>
-        `).join('')}
-        <div class="m-sheet-group">
-          <div class="m-sheet-group-label">Creative &amp; AI Tools</div>
-          <div class="m-sheet-card">
-            <a class="m-sheet-item ${r.name === 'tools' ? 'active' : ''}" href="#tools">
-              <span class="m-sheet-item-ico">${icon('sparkle', 18)}</span>
-              <span class="m-sheet-item-label">AI Watermark Cleaner</span>
-              <span class="m-sheet-item-meta">${icon('chevron_right', 15)}</span>
-            </a>
-            <a class="m-sheet-item ${r.name === 'visibility' ? 'active' : ''}" href="#visibility">
-              <span class="m-sheet-item-ico">${icon('radar', 18)}</span>
-              <span class="m-sheet-item-label">AI Search Visibility</span>
-              <span class="m-sheet-item-meta">${icon('chevron_right', 15)}</span>
-            </a>
-          </div>
-        </div>
-        <div class="m-sheet-foot">
-          <span class="tiny faint">${esc(S.user?.email || '')}</span>
-          ${isDemo() ? '<button type="button" class="btn sm" data-act="leave-demo">Leave demo</button>' : '<button type="button" class="btn sm ghost" data-act="sign-out">Sign out</button>'}
-        </div>
-      </div>
-    </aside>
+    ${mobileSheetHtml(r, n, busN, evN)}
   </div>`;
   root.querySelectorAll('.rail-section-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -341,74 +320,45 @@ function shell() {
       }
     });
   });
-  root.querySelectorAll('[data-act="sign-out"]').forEach((b) => b.addEventListener('click', () => { setMobileSheet(false); signOut(); }));
-  root.querySelectorAll('[data-act="leave-demo"]').forEach((b) => b.addEventListener('click', () => { setMobileSheet(false); leaveDemo(); }));
-  root.querySelectorAll('[data-act="m-sheet-open"]').forEach((b) => b.addEventListener('click', () => setMobileSheet(true)));
-  root.querySelectorAll('[data-act="m-sheet-close"]').forEach((b) => b.addEventListener('click', () => setMobileSheet(false)));
-  root.querySelector('#m-sheet-backdrop')?.addEventListener('click', () => setMobileSheet(false));
-  root.querySelectorAll('.m-sheet-item').forEach((a) => a.addEventListener('click', () => setMobileSheet(false)));
-  root.querySelector('#m-topbar-back')?.addEventListener('click', (e) => {
-    const fallback = e.currentTarget.dataset.backTo || 'today';
-    if (history.length > 1) history.back();
-    else location.hash = `#${fallback}`;
+  root.querySelectorAll('[data-act="open-more-sheet"]').forEach((btn) => {
+    btn.addEventListener('click', () => setMobileSheetOpen(true));
   });
-  if (!mSheetEscBound) {
-    mSheetEscBound = true;
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && mSheetOpen) setMobileSheet(false);
+  const backdrop = root.querySelector('#mobile-sheet-backdrop');
+  const sheet = root.querySelector('#mobile-sheet');
+  if (backdrop && sheet) {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop || e.target.closest('[data-msheet-close]')) setMobileSheetOpen(false);
     });
+    const handle = root.querySelector('#mobile-sheet-handle');
+    if (handle) {
+      let startY = null;
+      let dy = 0;
+      handle.addEventListener('pointerdown', (e) => {
+        startY = e.clientY;
+        dy = 0;
+        sheet.style.transition = 'none';
+        try { handle.setPointerCapture(e.pointerId); } catch {}
+      });
+      handle.addEventListener('pointermove', (e) => {
+        if (startY === null) return;
+        dy = Math.max(0, e.clientY - startY);
+        sheet.style.transform = `translateY(${dy}px)`;
+      });
+      const endDrag = () => {
+        if (startY === null) return;
+        sheet.style.transition = '';
+        if (dy > 90) setMobileSheetOpen(false);
+        else sheet.style.transform = '';
+        startY = null;
+        dy = 0;
+      };
+      handle.addEventListener('pointerup', endDrag);
+      handle.addEventListener('pointercancel', endDrag);
+    }
   }
-  // 1:1 Pointer Events drag-to-dismiss on the mobile bottom sheet handle
-  const handle = root.querySelector('#m-sheet-handle');
-  const sheet = root.querySelector('#m-sheet');
-  if (handle && sheet) {
-    let dragging = false;
-    let startY = 0;
-    let lastDy = 0;
-    let samples = [];
-    const rubberband = (v, dim = 420, c = 0.45) => (v * dim * c) / (dim + c * Math.abs(v));
-    handle.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      startY = e.clientY;
-      lastDy = 0;
-      samples = [{ y: e.clientY, t: performance.now() }];
-      sheet.style.transition = 'none';
-      handle.setPointerCapture(e.pointerId);
-    });
-    handle.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const rawDy = e.clientY - startY;
-      const dy = rawDy >= 0 ? rawDy : rubberband(rawDy);
-      lastDy = rawDy;
-      sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
-      const now = performance.now();
-      samples.push({ y: e.clientY, t: now });
-      if (samples.length > 5) samples.shift();
-    });
-    const finishDrag = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      try { handle.releasePointerCapture(e.pointerId); } catch {}
-      let vy = 0;
-      if (samples.length >= 2) {
-        const a = samples[0];
-        const b = samples[samples.length - 1];
-        const dt = (b.t - a.t) / 1000;
-        if (dt > 0) vy = (b.y - a.y) / dt;
-      }
-      sheet.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
-      if (lastDy > 90 || vy > 450) {
-        setMobileSheet(false);
-      } else {
-        sheet.style.transform = 'translate3d(0, 0, 0)';
-      }
-    };
-    handle.addEventListener('pointerup', finishDrag);
-    handle.addEventListener('pointercancel', finishDrag);
-  }
-  updateBadges();
-  updateMobileChrome(r);
+  root.querySelectorAll('[data-act="sign-out"]').forEach((btn) => btn.addEventListener('click', () => { setMobileSheetOpen(false); signOut(); }));
+  root.querySelectorAll('[data-act="leave-demo"]').forEach((btn) => btn.addEventListener('click', () => { setMobileSheetOpen(false); leaveDemo(); }));
+  updateMobileChrome(r, n, busN);
 }
 
 function banners() {
@@ -425,11 +375,26 @@ function renderView() {
   const route = ROUTES[r.name];
   const isTools = r.name === 'tools' || r.name === 'visibility';
   const prevWasTools = current === 'tools' || current === 'visibility';
+  const n = badgeCount();
+  const busN = busBadgeCount();
+  const evN = eventBadgeCount();
   // Mount rail once per mode so clicking links never rebuilds .rail or resets scrollTop
   if (!document.getElementById('view') || !document.querySelector('.rail') || (current && prevWasTools !== isTools)) {
     shell();
   } else {
-    updateBadges();
+    // Keep nav badges fresh in-place without rebuilding the shell
+    document.querySelectorAll('.nav-link .count, .rail-section-btn .count').forEach((el) => el.remove());
+    if (n) {
+      document.querySelector('.nav-link[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="count">${n}</span>`);
+      document.querySelector('.rail-section-btn[data-rail-section="wedding"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count">${n}</span>`);
+    }
+    if (busN) {
+      document.querySelector('.rail-section-btn[data-rail-section="bus"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count ok">${busN}</span>`);
+    }
+    if (evN) {
+      document.querySelector('.rail-section-btn[data-rail-section="events"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count info">${evN}</span>`);
+    }
+    updateMobileChrome(r, n, busN);
   }
   const el = document.getElementById('view');
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
@@ -442,8 +407,7 @@ function renderView() {
     const hasActive = sec ? sec.items.some((it) => it.key === r.name) : false;
     btn.classList.toggle('has-active', hasActive);
   });
-  updateMobileChrome(r);
-  if (mSheetOpen) setMobileSheet(false);
+  setMobileSheetOpen(false);
   
   el.innerHTML = banners() + '<div id="view-body"></div>';
   cleanup = route.view.render(el.querySelector('#view-body'), r.param, route.sub) || null;
@@ -459,7 +423,17 @@ const rerender = debounce(() => {
   const r = parseHash();
   // Don't wipe client-side sanitizer tool on background store polls or window focus
   if (current === 'tools' && r.name === 'tools') {
-    updateBadges();
+    const n = badgeCount();
+    const busN = busBadgeCount();
+    document.querySelectorAll('.nav-link .count, .rail-section-btn .count').forEach((el) => el.remove());
+    if (n) {
+      document.querySelector('.nav-link[href="#today"]')?.insertAdjacentHTML('beforeend', `<span class="count">${n}</span>`);
+      document.querySelector('.rail-section-btn[data-rail-section="wedding"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count">${n}</span>`);
+    }
+    if (busN) {
+      document.querySelector('.rail-section-btn[data-rail-section="bus"] .rail-section-meta')?.insertAdjacentHTML('afterbegin', `<span class="count ok" style="background:#0F766E">${busN}</span>`);
+    }
+    updateMobileChrome(r, n, busN);
     return;
   }
   renderView();
@@ -504,6 +478,7 @@ onChange((why) => {
   rerender();
 });
 window.addEventListener('hashchange', () => { if (S.mode === 'live' && isUserAuthorized(S.user)) renderView(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMobileSheetOpen(false); });
 window.addEventListener('error', (e) => toast(`Something broke: ${e.message}`, 'error'));
 window.addEventListener('unhandledrejection', (e) => toast(e.reason?.message || String(e.reason), 'error'));
 

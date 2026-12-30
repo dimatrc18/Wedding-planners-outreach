@@ -767,7 +767,7 @@ export const FLEET_LEDGER_ROWS = [
     partnerName: 'Landway Tourism',
     baseCity: 'Como / Milano',
     contactPerson: 'Melissa (Emergency: Massimo Rossi)',
-    phone: '+39 02 3929 7050',
+    phone: '+39 331 528 1982',
     email: 'info@landwaytourism.com',
     website: 'https://www.landwaytourism.com',
     status: 'confirmed',
@@ -847,7 +847,7 @@ export const FLEET_LEDGER_ROWS = [
     partnerName: 'Landway Tourism',
     baseCity: 'Como / Milano',
     contactPerson: 'Melissa (Emergency: Massimo Rossi)',
-    phone: '+39 02 3929 7050',
+    phone: '+39 331 528 1982',
     email: 'info@landwaytourism.com',
     website: 'https://www.landwaytourism.com/flotta/',
     status: 'confirmed',
@@ -921,7 +921,7 @@ export const FLEET_LEDGER_ROWS = [
     partnerName: 'Landway Tourism',
     baseCity: 'Como / Milano',
     contactPerson: 'Melissa (Emergency: Massimo Rossi)',
-    phone: '+39 02 3929 7050',
+    phone: '+39 331 528 1982',
     email: 'info@landwaytourism.com',
     website: 'https://www.landwaytourism.com',
     status: 'confirmed',
@@ -987,7 +987,7 @@ export const FLEET_LEDGER_ROWS = [
     partnerName: 'Landway Tourism',
     baseCity: 'Como / Milano',
     contactPerson: 'Melissa (Emergency: Massimo Rossi)',
-    phone: '+39 02 3929 7050',
+    phone: '+39 331 528 1982',
     email: 'info@landwaytourism.com',
     website: 'https://www.landwaytourism.com',
     status: 'confirmed',
@@ -2450,7 +2450,7 @@ export async function render(el) {
           </div>
 
           <div class="row" style="gap:8px;padding-bottom:8px;align-items:center">
-            <input type="text" id="ledger-search" placeholder="Filter by model, partner, email, city..." value="${attr(searchQuery)}" style="height:30px;padding:0 10px;border:1px solid var(--sail-line);border-radius:6px;font-size:12.5px;width:245px;background:#F8FAFC;color:var(--sail-ink)">
+            <input type="text" id="ledger-search" placeholder="Filter by model, partner, email, city..." value="${attr(searchQuery)}" style="height:30px;padding:0 10px;border:1px solid var(--sail-line);border-radius:6px;font-size:12.5px;width:100%;max-width:260px;background:#F8FAFC;color:var(--sail-ink)">
           </div>
         </div>
 
@@ -3012,7 +3012,7 @@ function renderPriceCalculatorCard() {
       </div>
 
       <!-- Main 2-Column Responsive Calculator Body -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(360px, 1fr));gap:20px;padding:20px;background:#FFF">
+      <div class="fleet-calc-grid">
         
         <!-- Left Column: Inputs, Category Grouping & Matched Vehicles -->
         <div style="display:flex;flex-direction:column;gap:16px">
@@ -3054,7 +3054,7 @@ function renderPriceCalculatorCard() {
           </div>
 
           <!-- Row 1: Location/Route & Transport Category -->
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="fleet-grid-2">
             <div>
               <label class="sail-calc-label">1. Choose Location / Route</label>
               <select id="calc-route" class="sail-calc-input">
@@ -3110,7 +3110,7 @@ function renderPriceCalculatorCard() {
           </div>
 
           <!-- Row 2: Class Tier & Passenger Count -->
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="fleet-grid-2">
             <div>
               <label class="sail-calc-label">3. Class Tier</label>
               <select id="calc-tier" class="sail-calc-input">
@@ -3197,7 +3197,7 @@ function renderPriceCalculatorCard() {
           <div style="border-top:1px solid var(--sail-line-soft);padding-top:14px;display:flex;flex-direction:column;gap:12px">
             <span class="sail-calc-label" style="margin-bottom:0">6. Trip Customization &amp; Add-ons</span>
             
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+            <div class="fleet-grid-3">
               ${calcState.serviceType === 'transfer' ? `
                 <div>
                   <label class="sail-calc-label">Trip Direction</label>
@@ -3399,27 +3399,27 @@ function renderTermsAndSlaCard() {
       </div>
 
       <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--sail-body);line-height:1.5">
-        <div style="display:grid;grid-template-columns:145px 1fr;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--sail-line-soft)">
+        <div class="fleet-kv-row">
           <strong style="color:var(--sail-ink)">Payment Terms</strong>
           <span>Advance payment upon invoice receipt (<em>Pagamento anticipato vista fattura</em>). All listed rates exclude 10% VAT.</span>
         </div>
-        <div style="display:grid;grid-template-columns:145px 1fr;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--sail-line-soft)">
+        <div class="fleet-kv-row">
           <strong style="color:var(--sail-ink)">Included in Quote</strong>
           <span>Fuel, highway tolls (<em>pedaggi autostradali</em>), parking, <strong>60 min</strong> airport waiting after landing, <strong>20 min</strong> station/hotel waiting.</span>
         </div>
-        <div style="display:grid;grid-template-columns:145px 1fr;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--sail-line-soft)">
+        <div class="fleet-kv-row">
           <strong style="color:var(--sail-ink)">Supplements</strong>
           <span>Extra waiting beyond grace period: <strong>€80/hour</strong>. Night window (22:00 – 06:00): <strong>+20% surcharge</strong>.</span>
         </div>
-        <div style="display:grid;grid-template-columns:145px 1fr;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--sail-line-soft)">
+        <div class="fleet-kv-row">
           <strong style="color:var(--sail-ink)">Cancellation 14–28d</strong>
           <span><strong>50% refund</strong> (50% penalty) for cancellations or unfeasible schedule changes between 28 and 14 days prior.</span>
         </div>
-        <div style="display:grid;grid-template-columns:145px 1fr;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--sail-line-soft)">
+        <div class="fleet-kv-row">
           <strong style="color:var(--sail-ink)">Cancellation &lt;14d</strong>
           <span><strong>No refund (100% penalty)</strong> for cancellations or unfeasible modifications less than 14 days before service.</span>
         </div>
-        <div style="display:grid;grid-template-columns:145px 1fr;gap:8px">
+        <div class="fleet-kv-row last">
           <strong style="color:var(--sail-ink)">Force Majeure</strong>
           <span>100% refund if service cannot be performed due to force majeure. Operator reserves right to cancel during Protezione Civile yellow/orange/red weather alerts.</span>
         </div>
@@ -3905,7 +3905,7 @@ function openAddVehicleModal(el) {
           Add any custom vehicle or newly quoted partner coach to the table. It will immediately appear in the Ledger and become selectable in the Trip &amp; Quote Calculator.
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="fleet-grid-2">
           <div>
             <label class="sail-calc-label">Vehicle Model *</label>
             <input type="text" id="new-veh-model" class="sail-calc-input" placeholder="e.g. Mercedes-Benz Sprinter 19 Pax VIP" required>
@@ -3916,7 +3916,7 @@ function openAddVehicleModal(el) {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="fleet-grid-2">
           <div>
             <label class="sail-calc-label">Transport Operator / Partner *</label>
             <input type="text" id="new-veh-partner" class="sail-calc-input" placeholder="e.g. Perletti Autoservizi / Avantgarde" required>
@@ -3927,7 +3927,7 @@ function openAddVehicleModal(el) {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="fleet-grid-2">
           <div>
             <label class="sail-calc-label">Class Tier *</label>
             <select id="new-veh-tier" class="sail-calc-input">
@@ -3962,7 +3962,7 @@ function openAddVehicleModal(el) {
           <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--sail-ink)">
             Verified Net Tariffs (€ Net B2B, IVA 10% esclusa)
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+          <div class="fleet-grid-3">
             <div>
               <label class="sail-calc-label">Malpensa (MXP) ⇄ Como (€)</label>
               <input type="number" id="new-rate-mxp-como" class="sail-calc-input" placeholder="e.g. 450">
@@ -3976,7 +3976,7 @@ function openAddVehicleModal(el) {
               <input type="number" id="new-rate-hourly" class="sail-calc-input" placeholder="e.g. 140">
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="fleet-grid-2">
             <div>
               <label class="sail-calc-label">Disposizione 4h (€)</label>
               <input type="number" id="new-rate-dispo-4h" class="sail-calc-input" placeholder="e.g. 550">
@@ -4297,7 +4297,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
     title: `Edit Vehicle & Media — ${veh.vehicleModel}`,
     body: `
       <form id="form-edit-fleet-vehicle" style="display:flex;flex-direction:column;gap:14px;padding:4px 0;max-height:76vh;overflow-y:auto">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fleet-grid-2">
           <div>
             <label class="sail-calc-label">Vehicle Model *</label>
             <input type="text" id="edit-veh-model" class="sail-calc-input" value="${attr(veh.vehicleModel || '')}" required>
@@ -4308,7 +4308,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fleet-grid-2">
           <div>
             <label class="sail-calc-label">Partner / Provider Name *</label>
             <input type="text" id="edit-veh-partner" class="sail-calc-input" value="${attr(veh.partnerName || '')}" required>
@@ -4319,7 +4319,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div class="fleet-grid-3">
           <div>
             <label class="sail-calc-label">Contact Person</label>
             <input type="text" id="edit-veh-contact" class="sail-calc-input" value="${attr(veh.contactPerson || '')}">
@@ -4334,7 +4334,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div class="fleet-grid-3">
           <div>
             <label class="sail-calc-label">Class Tier</label>
             <select id="edit-veh-tier" class="sail-calc-input">
@@ -4355,7 +4355,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fleet-grid-2">
           <div>
             <label class="sail-calc-label">Coachbuilder / Edition</label>
             <input type="text" id="edit-veh-coachbuilder" class="sail-calc-input" value="${attr(veh.coachbuilder || '')}">
@@ -4382,7 +4382,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
           <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--sail-ink)">
             Standby / Disposizione Rates (Net B2B €)
           </div>
-          <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:8px">
+          <div class="fleet-grid-4">
             <div>
               <label class="sail-calc-label">4h Standby (€)</label>
               <input type="number" id="edit-standby-4h" class="sail-calc-input" value="${attr(veh.standby?.dispo_4h?.net ?? '')}">
@@ -4407,7 +4407,7 @@ function openEditVehicleModal(el, veh, focusSection = 'details') {
           <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--sail-ink)">
             Photos &amp; Rate Sheet (Add or Delete)
           </div>
-          <div id="edit-photos-grid" style="display:grid;grid-template-columns:repeat(4, 1fr);gap:8px"></div>
+          <div id="edit-photos-grid" class="fleet-grid-4"></div>
 
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--sail-line-soft)">
             <label class="sail-btn xs primary" style="cursor:pointer">
